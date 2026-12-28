@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { REPO_URL } from "@/lib/site";
 import { VellumMark } from "./VellumMark";
 
-const LINKS = [["/#pricing", "Pricing"], ["/credit", "Credit"], ["/yield", "Yield"], ["/verify", "Verify"], ["/integrations", "Integrate"]] as const;
+const LINKS = [["/#pricing", "Pricing"], ["/credit", "Credit"], ["/yield", "Yield"], ["/verify", "Verify"], ["/integrations", "Integrate"], ["/docs", "Docs"]] as const;
 
 export function Nav() {
   const path = usePathname();
@@ -21,10 +21,7 @@ export function Nav() {
             <li key={href}><Link href={href} className="pill w-full md:max-lg:px-2.5!" aria-current={path === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link></li>
           ))}
         </ul>
-        <div className="ml-auto hidden items-center gap-2 md:flex">
-          <p className="flex min-h-11 items-center gap-2 rounded-full bg-violet-tint px-4 font-mono text-[0.8125rem] whitespace-nowrap"><span className="size-2 rounded-full bg-violet" aria-hidden="true" />Ink · 57073</p>
-          <a href={REPO_URL} className="pill hidden! lg:inline-flex!">GitHub</a>
-        </div>
+        <a href={REPO_URL} className="pill ml-auto hidden! lg:inline-flex!">GitHub</a>
       </nav>
     </header>
   );
