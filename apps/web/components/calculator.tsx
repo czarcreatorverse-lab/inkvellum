@@ -2,7 +2,7 @@
 import { callCostUsd, dailyCreditUsd, PAYMENT_ASSETS, PROTOCOL_FEE_BPS, TIERS, TYPICAL_CALL, type CatalogEntry, type Tier } from "@vellum-ink/config";
 import { useState } from "react";
 import type { Market } from "@/lib/data";
-import { money, VLM_TOKEN } from "@/lib/site";
+import { money, VAULTS, VLM_TOKEN } from "@/lib/site";
 import { Pills, Stat } from "./ui";
 import { VaultPanel } from "./vault-panel";
 
@@ -23,10 +23,10 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
   return (
     <>
       <div className="mt-3 grid gap-3 lg:grid-cols-[24.5rem_minmax(0,1fr)]">
-        <form className="frame pad grid content-start gap-7" onSubmit={(e) => e.preventDefault()}>
+        <form className="frame pad flex flex-col gap-7" onSubmit={(e) => e.preventDefault()}>
           <div>
             <Pills legend="Asset" name="asset" options={PAYMENT_ASSETS.map((a) => ({ value: a.symbol as string, label: a.symbol }))} value={symbol} onChange={setSymbol} />
-            {market?.full && <p className="mt-3 text-sm">Tydro’s {symbol} market is at its supply cap right now, so new deposits are likely to fail.{symbol !== "USDC" && " USDC has room."}</p>}
+            {market?.full && <p className="mt-3 rounded-[18px] bg-violet-tint px-4 py-3 text-sm">Tydro’s {symbol} market is at or near its supply cap, so new deposits are likely to fail.{symbol !== "USDC" && " We recommend USDC for the v1.5 launch."}</p>}
           </div>
           <div className="grid gap-3">
             <label htmlFor="deposit" className="text-sm font-semibold">Deposit, in dollars</label>
@@ -36,15 +36,22 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
           </div>
           <Pills legend="Spread" name="spread" options={[{ value: "standard", label: "Standard 8%" }, { value: "holder", label: "$VLM 0%" }]} value={holder ? "holder" : "standard"} onChange={(v) => setHolder(v === "holder")} />
           {holder && !VLM_TOKEN && <p className="-mt-4 text-sm">The holder rate is not live yet. It starts with the $VLM token.</p>}
-          {market ? (
-            <p className="text-sm text-muted">Tydro pays {(apr * 100).toFixed(2)}% on {symbol} right now. The rate changes with demand.</p>
-          ) : (
+          {!market && (
             <label className="grid gap-2 text-sm font-semibold">
               Yearly rate, %
               <input className="field" inputMode="decimal" value={manualRate} onChange={(e) => /^\d{0,2}(\.\d{0,2})?$/.test(e.target.value) && setManualRate(e.target.value)} />
               <span className="font-normal text-muted">Live Tydro rates are unavailable, so enter your own.</span>
             </label>
           )}
+          <section aria-labelledby="market" className="mt-auto rounded-[22px] bg-ink p-5 text-white">
+            <h2 id="market" className="text-base tracking-tight">Live Tydro Market</h2>
+            <dl className="mt-3 text-sm">
+              {([[`${symbol} yearly rate`, market ? `${(apr * 100).toFixed(2)}%` : "Unavailable"], ["Protocol fee, on interest only", `${PROTOCOL_FEE_BPS / 100}%`], ["Principal withdrawable", "100%"]] as const).map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-4 border-t border-white/15 py-2.5"><dt>{k}</dt><dd className="font-mono text-base">{v}</dd></div>
+              ))}
+            </dl>
+            <p className="mt-2 text-[0.8125rem] leading-5 text-white/75">The rate changes with demand. Withdrawals need Tydro to have funds available.{!VAULTS[symbol] && " Deposits open after the audit."}</p>
+          </section>
         </form>
 
         <div className="grid min-w-0 content-start gap-3" aria-live="polite">

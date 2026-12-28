@@ -27,6 +27,9 @@ export const VAULTS: Record<string, Address | undefined> = {
   "USD₮0": address(process.env.NEXT_PUBLIC_VAULT_USDT0),
 };
 
+export const REPO_URL = "https://github.com/czarcreatorverse-lab/vellum-ink";
+export const NPM_URL = "https://www.npmjs.com/package/@vellum-ink/mcp";
+
 export const money = (n: number, digits = 2) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Per-1M prices: cents when whole, more digits when needed. */
 export const rate = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });

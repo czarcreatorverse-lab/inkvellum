@@ -15,4 +15,5 @@ export async function postSponsorRequest(body: { agent: string; limit_units: str
   if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: { message: string } } | null)?.error?.message ?? "The request was not listed");
 }
 
-export const day = (iso: string | number) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+/** In UTC, so the server and every reader see the same date. */
+export const day = (iso: string | number) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });

@@ -1,8 +1,9 @@
+import { INK_EXPLORER_URL } from "@vellum-ink/config";
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { Nav } from "@/components/nav";
-import { SITE_URL } from "@/lib/site";
+import { GATEWAY_URL, HAS_GATEWAY, NPM_URL, REPO_URL, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta" });
@@ -17,6 +18,11 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#f7f6fa" };
 
+const LINKS = [
+  ["GitHub", REPO_URL], ["npm (@vellum-ink/mcp)", NPM_URL], ["Ink Explorer", INK_EXPLORER_URL],
+  ...(HAS_GATEWAY ? [["x402.json", `${GATEWAY_URL}/.well-known/x402.json`]] : []),
+] as [string, string][];
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${jakarta.variable} ${mono.variable}`}>
@@ -24,9 +30,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Nav />
         <main className="flex-1 pt-3">{children}</main>
         <footer className="wrap mt-16 pb-4">
-          <div className="flex flex-wrap justify-between gap-x-8 gap-y-2 rounded-[28px] bg-ink px-6 py-6 text-sm text-white">
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-[28px] bg-ink px-6 py-6 text-sm text-white">
             <p>Vellum Ink</p>
-            <a className="link hover:text-violet-soft" href="https://github.com/czarcreatorverse-lab/vellum-ink">Source</a>
+            <ul className="flex flex-wrap gap-x-6">{LINKS.map(([label, href]) => <li key={label}><a className="inline-flex min-h-11 items-center text-white underline decoration-white/50 underline-offset-4 hover:text-violet-soft hover:decoration-violet-soft" href={href}>{label}</a></li>)}</ul>
           </div>
         </footer>
       </body>

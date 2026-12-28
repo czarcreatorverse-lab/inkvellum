@@ -1,37 +1,31 @@
 "use client";
 import { explorerAddress, explorerTx, type AgentCredit } from "@vellum-ink/config";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { isAddress } from "viem";
 import { day, getAgentCredit } from "@/lib/credit";
-import { money } from "@/lib/site";
+import { CREDIT_POOL, money } from "@/lib/site";
+import { Params } from "./params";
 
 export function CreditRecord() {
-  const linked = useSearchParams().get("agent") ?? "";
-  const [input, setInput] = useState(linked);
+  const [input, setInput] = useState("");
   const [state, setState] = useState<{ loading?: boolean; error?: string; data?: AgentCredit }>({});
   const run = async (value: string) => {
     if (!isAddress(value.trim(), { strict: false })) return setState({ error: "Paste a complete Ink address." });
     setState({ loading: true });
     try { setState({ data: await getAgentCredit(value.trim()) }); } catch (e) { setState({ error: (e as Error).message }); }
   };
-  useEffect(() => { if (linked) { setInput(linked); void run(linked); } }, [linked]);
 
   return (
     <section id="record" aria-labelledby="record-title" className="mt-20">
-      <h2 id="record-title">Look up a credit record</h2>
+      <Params onRead={(params) => { const agent = params.get("agent"); if (agent) { setInput(agent); void run(agent); } }} />
+      <h2 id="record-title">Public credit score</h2>
       <p className="mt-3 max-w-[58ch] text-muted">Scores are worked out from events on Ink, so anyone can check one.</p>
       <form className="mt-6 flex max-w-2xl flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void run(input); }}>
         <div className="min-w-0 grow basis-72"><label htmlFor="lookup" className="text-sm font-medium">Agent address</label><input id="lookup" className="field mt-2" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} /></div>
         <button className="button" disabled={state.loading}>{state.loading ? "Looking…" : "Look up"}</button>
       </form>
       <div role="status" className="mt-6 grid gap-4">
-        {!state.data && (
-          <div className="frame pad">
-            <ScoreBar components={PARTS} total={null} />
-            <ul className="mt-5 grid gap-x-10 sm:grid-cols-2">{PARTS.map((c) => <li key={c.key} className="flex justify-between gap-4 border-t border-rule py-2.5"><span>{c.label}</span><span className="font-mono whitespace-nowrap text-muted">up to {c.max}</span></li>)}</ul>
-          </div>
-        )}
+        {!state.data && <Preview />}
         {state.error && <p className="-order-1 rounded-[18px] bg-ink px-5 py-4 text-white">{state.error}</p>}
         {state.data && <Record credit={state.data} />}
       </div>
@@ -85,11 +79,38 @@ function Record({ credit }: { credit: AgentCredit }) {
 }
 
 type Part = { key: string; label: string; max: number; points: number };
-/** The parts of a score and what each can add, shown before anyone is looked up. */
-const PARTS: Part[] = ([
-  ["capital_at_risk", "Repaid with others’ money at risk", 300], ["qualified_loans", "Loans held a week or more", 200], ["sponsor_backing", "Backed by an outside sponsor", 150],
-  ["x402_usage", "x402 activity, last 30 days", 150], ["clean_streak", "Account age without a default", 100], ["vouching", "Reliability as a sponsor", 100],
-] as const).map(([key, label, max]) => ({ key, label, max, points: 0 }));
+/** The parts of a score, what each can add, and made-up points for the preview. */
+const PARTS = ([
+  ["capital_at_risk", "Capital at Risk", 300, 180, "Repaid loans that others stood to lose"], ["qualified_loans", "7-Day Loans", 200, 120, "Loans held a week or more"],
+  ["sponsor_backing", "Sponsor Backing", 150, 75, "An outside sponsor’s current backing"], ["x402_usage", "x402 Activity", 150, 64, "Paid calls in the last 30 days"],
+  ["clean_streak", "Account Age", 100, 40, "Days without a default"], ["vouching", "Vouching", 100, 20, "Reliability as a sponsor"],
+] as const).map(([key, label, max, sample, about]) => ({ key, label, max, sample, about }));
+
+/** How a score is built, before anyone is looked up. The sample agent is only offered while real ones cannot exist. */
+function Preview() {
+  const [sample, setSample] = useState(false);
+  const parts = PARTS.map((p) => ({ ...p, points: sample ? p.sample : 0 }));
+  return (
+    <div className="frame pad">
+      {!CREDIT_POOL && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="tag">Preview · Post-audit</p>
+          <button type="button" className="button-ghost" onClick={() => setSample(!sample)}>{sample ? "Clear sample" : "Load sample agent"}</button>
+        </div>
+      )}
+      <ScoreBar components={parts} total={sample ? parts.reduce((t, p) => t + p.points, 0) : null} />
+      {sample && <p className="mt-4 text-sm">These points are made up to show how a score looks. They do not belong to a real agent.</p>}
+      <dl className="mt-5 grid gap-x-10 sm:grid-cols-2">
+        {parts.map((p) => (
+          <div key={p.key} className="grid grid-cols-[1fr_auto] gap-x-4 border-t border-rule py-3">
+            <dt className="font-semibold">{p.label}</dt><dd className="font-mono whitespace-nowrap">{sample ? `${p.points} / ${p.max}` : `up to ${p.max}`}</dd>
+            <dd className="col-span-2 text-sm text-muted">{p.about}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 /** 0 to 1,000, one segment per part, each as wide as the points it can give. */
 function ScoreBar({ components, total }: { components: readonly Part[]; total: number | null }) {

@@ -2,7 +2,7 @@ import { explorerAddress, INK_CHAIN_ID, INK_EXPLORER_URL, INK_NETWORK, INK_RPC_U
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageHead } from "@/components/art";
-import { Code } from "@/components/code";
+import { Code, CopyButton } from "@/components/code";
 import { GATEWAY_URL } from "@/lib/site";
 import { mcpConfig, OPENAI, SDK } from "@/lib/snippets";
 
@@ -35,7 +35,10 @@ function Section({ id, children }: { id: (typeof SECTIONS)[number][0]; children:
   );
 }
 const Row = ({ k, children }: { k: string; children: ReactNode }) => (
-  <tr><th scope="row" className="w-36 sm:w-56">{k}</th><td className="font-mono text-sm break-all">{children}</td></tr>
+  <tr><th scope="row" className="w-24 sm:w-56">{k}</th><td className="font-mono text-sm break-all">{children}</td></tr>
+);
+const Copyable = ({ value, name }: { value: string; name: string }) => (
+  <span className="flex items-center justify-between gap-3 py-0.5">{value}<CopyButton text={value} name={name} /></span>
 );
 const Address = ({ value }: { value: string }) => <a className="link" href={explorerAddress(value)}>{value}</a>;
 
@@ -53,11 +56,11 @@ export default function Integrations() {
           <Section id="chain">
             <Code label="Ink Mainnet">{CHAIN}</Code>
             <table className="data"><tbody>
-              <Row k="Gateway">{GATEWAY_URL}</Row>
+              <Row k="Gateway"><Copyable value={GATEWAY_URL} name="gateway address" /></Row>
               <Row k="Network">Ink Mainnet</Row>
-              <Row k="Chain ID">{INK_CHAIN_ID}</Row>
+              <Row k="Chain ID"><Copyable value={String(INK_CHAIN_ID)} name="chain ID" /></Row>
               <Row k="CAIP-2">{INK_NETWORK}</Row>
-              <Row k="RPC">{INK_RPC_URLS.map((u) => <span key={u} className="block">{u}</span>)}</Row>
+              <Row k="RPC">{INK_RPC_URLS.map((u) => <Copyable key={u} value={u} name={`RPC address ${u}`} />)}</Row>
               <Row k="Explorer"><a className="link" href={INK_EXPLORER_URL}>{INK_EXPLORER_URL}</a></Row>
             </tbody></table>
           </Section>

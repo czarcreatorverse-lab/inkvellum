@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { REPO_URL } from "@/lib/site";
 
 const LINKS = [["/#pricing", "Pricing"], ["/credit", "Credit"], ["/yield", "Yield"], ["/verify", "Verify"], ["/integrations", "Integrate"]] as const;
 
@@ -16,9 +17,13 @@ export function Nav() {
         <button type="button" className="pill ml-auto md:hidden" aria-expanded={open} aria-controls="nav-links" onClick={() => setOpen(!open)}>{open ? "Close" : "Menu"}</button>
         <ul id="nav-links" className={`${open ? "grid" : "hidden"} w-full grid-cols-2 gap-2 md:flex md:w-auto`}>
           {LINKS.map(([href, label]) => (
-            <li key={href}><Link href={href} className="pill w-full" aria-current={path === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link></li>
+            <li key={href}><Link href={href} className="pill w-full md:max-lg:px-2.5!" aria-current={path === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link></li>
           ))}
         </ul>
+        <div className="ml-auto hidden items-center gap-2 md:flex">
+          <p className="flex min-h-11 items-center gap-2 rounded-full bg-violet-tint px-4 font-mono text-[0.8125rem] whitespace-nowrap"><span className="size-2 rounded-full bg-violet" aria-hidden="true" />Ink · 57073</p>
+          <a href={REPO_URL} className="pill hidden! lg:inline-flex!">GitHub</a>
+        </div>
       </nav>
     </header>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { callCostUsd, creditFee, CREDIT_TERMS, dailyCreditUsd, type CatalogEntry } from "@vellum-ink/config";
 import Link from "next/link";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Market } from "@/lib/data";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { money, VAULTS, CREDIT_POOL, VLM_TOKEN } from "@/lib/site";
@@ -18,12 +18,27 @@ const CARDS = [
 
 export function Deck({ models, markets }: { models: CatalogEntry[]; markets: Market[] | null }) {
   const [front, setFront] = useState(0);
+  const rail = useRef<HTMLDivElement>(null);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Where the phone rail rests with card i centred, or as near as its ends allow. */
+  const rest = (el: HTMLDivElement, i: number) => {
+    const card = el.children[i] as HTMLElement;
+    return Math.min(el.scrollWidth - el.clientWidth, Math.max(0, card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2));
+  };
   const select = (i: number) => {
     setFront(i);
-    const rail = document.getElementById("deck");
-    const card = document.getElementById(`deck-${i}`);
     // Only the phone rail scrolls; the page itself must not jump.
-    if (rail && card && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2, behavior: "smooth" });
+    if (rail.current && rail.current.scrollWidth > rail.current.clientWidth) rail.current.scrollTo({ left: rest(rail.current, i), behavior: "smooth" });
+  };
+  /** A swipe brings forward the card it stops on. */
+  const swiped = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const el = rail.current;
+      if (!el || el.scrollWidth <= el.clientWidth) return;
+      const off = CARDS.map((_, i) => Math.abs(rest(el, i) - el.scrollLeft));
+      setFront((now) => (off[now]! < 4 ? now : off.indexOf(Math.min(...off))));
+    }, 140);
   };
   const panels = [<X402 key="x" />, <Tydro key="t" models={models} markets={markets} />, <Credit key="c" />, <Vlm key="v" models={models} />, <Receipts key="r" />];
   return (
@@ -35,7 +50,7 @@ export function Deck({ models, markets }: { models: CatalogEntry[]; markets: Mar
           <Link href="/integrations" className="button-ghost">Read /integrations</Link>
         </div>
       </div>
-      <div id="deck" role="tablist" aria-labelledby="rails" className="deck relative mt-6 md:mt-12" onKeyDown={tabKeys("deck", CARDS.length, front, select)}>
+      <div ref={rail} id="deck" role="tablist" aria-labelledby="rails" data-end={front === CARDS.length - 1 || undefined} onScroll={swiped} className="deck relative mt-6 md:mt-12" onKeyDown={tabKeys("deck", CARDS.length, front, select)}>
         {CARDS.map(({ title, skin }, i) => {
           // Cards wrap round, so whichever is in front keeps two on each side.
           const slot = ((i - front + CARDS.length + 2) % CARDS.length) - 2;
@@ -46,6 +61,11 @@ export function Deck({ models, markets }: { models: CatalogEntry[]; markets: Mar
             </button>
           );
         })}
+      </div>
+      <div role="group" aria-label="Jump to a card" className="mb-4 flex justify-center gap-1.5 md:hidden">
+        {CARDS.map(({ title }, i) => (
+          <button key={title} type="button" aria-label={title} aria-pressed={i === front} onClick={() => select(i)} className={`min-h-11 min-w-11 rounded-full border font-mono text-sm transition-colors ${i === front ? "border-violet bg-violet text-white" : "border-rule bg-surface"}`}>0{i + 1}</button>
+        ))}
       </div>
       <div id="deck-panel" role="tabpanel" aria-labelledby={`deck-${front}`} className="frame pad relative z-10 min-h-72">{panels[front]}</div>
     </section>
@@ -81,7 +101,7 @@ function X402() {
   const [step, setStep] = useState(0);
   const { name, text, code } = STEPS[step]!;
   return (
-    <Panel title="One call, three steps" note="Figures come from a real paid call on Ink." side={<div id="step-panel" role="tabpanel" aria-label={name}><Dark>{code}</Dark></div>}>
+    <Panel title="One call, three steps" note="Sample x402 quote & receipt on Ink #57073" side={<div id="step-panel" role="tabpanel" aria-label={name}><Dark>{code}</Dark></div>}>
       <Tabs id="step" label="Payment steps" items={STEPS.map((s) => s.name)} value={step} onChange={setStep} />
       <p className="mt-5 max-w-[46ch]">{text}</p>
       <button type="button" className="button mt-5" onClick={() => setStep((step + 1) % STEPS.length)}>{step === STEPS.length - 1 ? "Start again" : "Next step"}</button>

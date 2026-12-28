@@ -65,9 +65,11 @@
 
   /* The deck: a snap-scrolling rail on phones, a fan from 768px. --slot runs -2 to 2, and 0 is the front card. */
   .deck { display: flex; gap: 0.75rem; margin-inline: calc(-1 * clamp(0.75rem, 2.5vw, 1.5rem)); overflow-x: auto; scroll-snap-type: x mandatory; padding: 0.5rem 1rem 1.5rem; scroll-padding-inline: 1rem; scrollbar-width: none; }
+  .deck:not([data-end]) { mask-image: linear-gradient(to right, #000 82%, transparent); }
   .deck-card { flex: 0 0 11.5rem; height: 9.5rem; scroll-snap-align: center; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.35rem; border-radius: 22px; padding: 1.1rem; text-align: left; box-shadow: 0 8px 20px rgb(10 9 15 / 0.1); }
   .deck-card[aria-selected="true"] { outline: 3px solid var(--color-violet-soft); outline-offset: 3px; }
   @media (min-width: 48rem) {
+    .deck, .deck:not([data-end]) { mask-image: none; }
     .deck { --step: min(10.75rem, 16vw); --tilt: 3deg; --clear: 0.9rem; margin-inline: 0; display: block; position: relative; height: 25.75rem; overflow: visible; padding: 0; }
     .deck-card { --hidden: calc(13.75rem - var(--step) + var(--clear)); position: absolute; left: 50%; top: 2.5rem; width: 13.75rem; height: 17rem; padding: 1.1rem; z-index: calc(5 - var(--away)); box-shadow: 0 18px 40px rgb(10 9 15 / 0.16);
       transform: translate(calc(-50% + var(--slot) * var(--step)), calc(var(--away) * var(--away) * 1rem)) rotate(calc(var(--slot) * var(--tilt))); }
