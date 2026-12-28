@@ -26,7 +26,7 @@ export function CreditRecord() {
       </form>
       <div role="status" className="mt-6 grid gap-4">
         {!state.data && <Preview />}
-        {state.error && <p className="-order-1 rounded-[18px] bg-ink px-5 py-4 text-white">{state.error}</p>}
+        {state.error && <p className="-order-1 rounded-[10px] bg-ink px-5 py-4 text-white">{state.error}</p>}
         {state.data && <Record credit={state.data} />}
       </div>
     </section>
@@ -135,7 +135,7 @@ function ScoreBar({ components, total }: { components: readonly Part[]; total: n
       <p className="mt-1 font-mono text-5xl tracking-tight tabular-nums">{total === null ? <span className="text-muted">0–1000</span> : <><span className="text-violet">{total}</span> <span className="text-2xl text-muted">of 1,000</span></>}</p>
       <div className="mt-5 flex gap-1" role="img" aria-label={components.map((c) => (total === null ? `${c.label}: up to ${c.max}` : `${c.label}: ${c.points} of ${c.max}`)).join(". ")}>
         {components.map((c) => (
-          <div key={c.key} className="h-5 min-w-0 overflow-hidden rounded-full border border-violet bg-violet-tint" style={{ flex: `${c.max} 1 0` }}><div className="h-full bg-violet" style={{ width: `${(c.points / c.max) * 100}%` }} /></div>
+          <div key={c.key} className="h-5 min-w-0 overflow-hidden rounded-[4px] border border-violet bg-violet-tint" style={{ flex: `${c.max} 1 0` }}><div className="h-full bg-violet" style={{ width: `${(c.points / c.max) * 100}%` }} /></div>
         ))}
       </div>
     </div>

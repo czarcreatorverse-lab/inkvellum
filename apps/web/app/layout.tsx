@@ -29,13 +29,13 @@ const LINKS = [
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${jakarta.variable} ${mono.variable}`}>
-      <body className="flex min-h-dvh flex-col font-sans leading-relaxed antialiased">
+      <body className="flex min-h-dvh flex-col font-sans antialiased">
         <Nav />
-        <main className="flex-1 pt-3">{children}</main>
-        <footer className="wrap mt-16 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 rounded-[28px] bg-ink px-6 py-6 text-sm text-white">
+        <main className="flex-1 pt-6 md:pt-8">{children}</main>
+        <footer className="section on-dark bg-ink text-white">
+          <div className="wrap flex min-h-22 flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5">
             <p className="flex items-center gap-2.5 text-base font-semibold tracking-tight [word-spacing:0.12em]"><VellumMark size={24} variant="dark-bg" />vellum ink</p>
-            <ul className="flex flex-wrap gap-x-6">{LINKS.map(([label, href]) => <li key={label}><a className="inline-flex min-h-11 items-center text-white underline decoration-white/50 underline-offset-4 hover:text-violet-soft hover:decoration-violet-soft" href={href}>{label}</a></li>)}</ul>
+            <ul className="flex flex-wrap gap-x-7">{LINKS.map(([label, href]) => <li key={label}><a className="inline-flex min-h-11 items-center text-[0.90625rem] text-white/72 underline-offset-4 hover:text-white hover:underline" href={href}>{label}</a></li>)}</ul>
           </div>
         </footer>
       </body>
