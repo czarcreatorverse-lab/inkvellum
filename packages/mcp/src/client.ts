@@ -113,7 +113,7 @@ export class VellumClient {
         const needed = this.rails[0] === "tydro" ? price.wallet : price.balance;
         if (needed > this.guardrails.limits.maxPerCall) this.guardrails.reserve(randomUUID(), needed); // throws: do not borrow for a call that will be refused
         // Calls running side by side share one draw.
-        this.drawing ??= this.autoDraw(price.wallet - held).finally(() => { this.drawing = undefined; });
+        this.drawing ??= this.autoDraw(this.rails[0] === "tydro" ? needed - held : needed).finally(() => { this.drawing = undefined; });
         let drawn: { rail: string };
         try { drawn = await this.drawing; }
         catch (e) { throw new Error(`The wallet cannot cover this call, and auto-borrow did not run: ${(e as Error).message}`); }
@@ -135,17 +135,19 @@ export class VellumClient {
   /** Signs the quote and sends it. The amount must already be booked under `id`. */
   private async pay(id: string, path: string, body: string, challenge: PaymentRequired, option: PaymentRequirements): Promise<Response> {
     const signatureExpires = Date.now() + (option.maxTimeoutSeconds + 5) * 1_000;
-    let res: Response;
+    let header: string;
     try {
-      const payment = await this.payer!.createPaymentPayload({ ...challenge, accepts: [option] });
-      res = await this.post(path, body, { "PAYMENT-SIGNATURE": encodePaymentSignatureHeader(payment) });
+      header = encodePaymentSignatureHeader(await this.payer!.createPaymentPayload({ ...challenge, accepts: [option] }));
     } catch (e) {
-      this.guardrails.releaseAt(id, signatureExpires);
+      this.guardrails.releaseAt(id, 0); // nothing was sent
       throw e;
     }
+    // If this throws, the reply was lost and the payment may have gone through, so it stays booked for the day.
+    const res = await this.post(path, body, { "PAYMENT-SIGNATURE": header });
     if (!res.ok) {
-      this.guardrails.releaseAt(id, signatureExpires);
-      throw new Error(`Gateway returned ${res.status}: ${await errorMessage(res)}`);
+      const { message, unpaid } = await refusal(res);
+      if (unpaid) this.guardrails.releaseAt(id, signatureExpires);
+      throw new Error(`Gateway returned ${res.status}: ${message}`);
     }
     return res;
   }
@@ -155,22 +157,21 @@ export class VellumClient {
     const id = randomUUID();
     this.guardrails.reserve(id, amount, "balance");
     const body = bodyOf(params);
-    try {
-      for (let attempt = 1; ; attempt++) {
-        const issuedAt = Date.now();
-        const nonce = randomUUID();
-        const signature = await this.account!.signMessage({ message: creditMessage(body, issuedAt, nonce) });
-        const header = Buffer.from(JSON.stringify({ address: this.address, issuedAt, nonce, signature })).toString("base64");
-        const res = await this.post("/v1/chat/completions", body, { "X-Credit-Authorization": header });
-        if (res.status === 402 && attempt < attempts) { await sleep(this.retryMs); continue; }
-        if (!res.ok) throw new Error(`Gateway returned ${res.status}: ${await errorMessage(res)}`);
-        const result = await this.readAnswer(res);
-        this.guardrails.settle(id, parseUnits(result.receipt.pricing.charged_usdc, 6));
-        return result;
+    for (let attempt = 1; ; attempt++) {
+      const issuedAt = Date.now();
+      const nonce = randomUUID();
+      const signature = await this.account!.signMessage({ message: creditMessage(body, issuedAt, nonce) });
+      const header = Buffer.from(JSON.stringify({ address: this.address, issuedAt, nonce, signature })).toString("base64");
+      const res = await this.post("/v1/chat/completions", body, { "X-Credit-Authorization": header }); // a lost reply stays booked
+      if (res.status === 402 && attempt < attempts) { await sleep(this.retryMs); continue; }
+      if (!res.ok) {
+        const { message, unpaid } = await refusal(res);
+        if (unpaid) this.guardrails.releaseAt(id, 0); // the gateway returns the balance of a failed call
+        throw new Error(`Gateway returned ${res.status}: ${message}`);
       }
-    } catch (e) {
-      this.guardrails.releaseAt(id, Date.now()); // the gateway returns the balance of a failed call
-      throw e;
+      const result = await this.readAnswer(res);
+      this.guardrails.settle(id, parseUnits(result.receipt.pricing.charged_usdc, 6));
+      return result;
     }
   }
 
@@ -193,9 +194,11 @@ export class VellumClient {
     return (await (await this.pay(id, path, body, challenge, option)).json()) as { credited_usd: string; balance_usd: string; tx_hash: string };
   }
 
-  /** Borrows the usual chunk, or what the daily limit has left when that is less but still covers the call. */
+  /** Borrows the usual chunk, more if the call needs it, or what the daily limit has left when that is less but still covers the call. */
   private autoDraw(shortfall: bigint) {
-    const { chunk, termDays } = this.autoBorrow!;
+    const { chunk: usual, termDays } = this.autoBorrow!;
+    const cents = ((shortfall + 9_999n) / 10_000n) * 10_000n;
+    const chunk = cents > usual ? cents : usual;
     const left = this.guardrails.borrowLeft();
     return this.borrow(this.rails[0] === "tydro" && left < chunk && left >= shortfall ? left : chunk, termDays);
   }
@@ -359,7 +362,11 @@ function pricesOf(challenge: PaymentRequired, option: PaymentRequirements) {
 const bodyOf = (params: ChatParams) => JSON.stringify({ ...params, stream: false });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function errorMessage(res: Response): Promise<string> {
-  const body = (await res.json().catch(() => null)) as { error?: string | { message?: string } } | null;
-  return typeof body?.error === "string" ? body.error : (body?.error?.message ?? res.statusText);
+const errorMessage = async (res: Response) => (await refusal(res)).message;
+
+/** `unpaid` only if the gateway itself says so. A crash, or an error page from something in between, leaves it open. */
+async function refusal(res: Response): Promise<{ message: string; unpaid: boolean }> {
+  const body = (await res.json().catch(() => null)) as { error?: string | { message?: string }; extensions?: { vellum?: { paymentMayLand?: boolean } } } | null;
+  const message = typeof body?.error === "string" ? body.error : body?.error?.message;
+  return { message: message ?? res.statusText, unpaid: message !== undefined && res.status !== 500 && !body?.extensions?.vellum?.paymentMayLand };
 }

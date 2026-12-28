@@ -2,7 +2,7 @@ import {
   eip3009Abi, erc20Abi, findAsset, ink, INK_NETWORK, PAYMENT_ASSETS, TRANSFER_WITH_AUTHORIZATION_TYPES, type PaymentAsset,
 } from "@vellum-ink/config";
 import type { PaymentPayload, PaymentRequired, PaymentRequirements, SettleResponse, VerifyResponse } from "@x402/core/types";
-import { createWalletClient, getAddress, isAddressEqual, isHash, parseSignature, recoverTypedDataAddress, type Address, type Hex } from "viem";
+import { createWalletClient, getAddress, isAddressEqual, isHash, parseAbi, parseEventLogs, parseSignature, recoverTypedDataAddress, type Address, type Hex } from "viem";
 import { nonceManager, privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 import { inkTransport, type InkClient } from "./chain";
@@ -11,6 +11,7 @@ import type { Env } from "./env";
 /** Advertised lifetime of a signed payment. Must outlast the slowest call plus settlement. */
 const MAX_TIMEOUT_SECONDS = 600;
 const SETTLE_MARGIN_SECONDS = 30;
+const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
 
 const hex = z.string().regex(/^0x[0-9a-fA-F]*$/).transform((v) => v as Hex);
 const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform((v) => getAddress(v));
@@ -35,6 +36,8 @@ export interface Payment {
   signature: Hex;
   payload: PaymentPayload;
   requirements: PaymentRequirements;
+  /** Runs out before a call could finish and settle. Only worth something if it is already on Ink. */
+  expiresTooSoon: boolean;
 }
 
 export class PaymentError extends Error {}
@@ -73,9 +76,7 @@ export async function parsePayment(header: string, payTo: Address, upstreamTimeo
   if (authorization.value !== accepted.amount) throw new PaymentError("Signed value does not match the accepted amount");
   const now = Math.floor(Date.now() / 1000);
   if (BigInt(authorization.validAfter) > BigInt(now)) throw new PaymentError("Payment is not valid yet");
-  if (BigInt(authorization.validBefore) < BigInt(now + Math.ceil(upstreamTimeoutMs / 1000) + SETTLE_MARGIN_SECONDS)) {
-    throw new PaymentError("Payment expires too soon to cover the call; sign a new one");
-  }
+  const expiresTooSoon = BigInt(authorization.validBefore) < BigInt(now + Math.ceil(upstreamTimeoutMs / 1000) + SETTLE_MARGIN_SECONDS);
   // Longer signatures come from contract wallets (ERC-1271), which only the chain can check.
   if (signature.length <= 132) {
     const signer = await recoverTypedDataAddress({
@@ -88,7 +89,7 @@ export async function parsePayment(header: string, payTo: Address, upstreamTimeo
   const requirements = buildRequirements(BigInt(accepted.amount), payTo).find((r) => r.asset === asset.address)!;
   return {
     id: `${asset.address}:${authorization.from}:${authorization.nonce}`.toLowerCase(),
-    payer: authorization.from, amount: BigInt(authorization.value), asset, nonce: authorization.nonce, authorization, signature, payload: raw, requirements,
+    payer: authorization.from, amount: BigInt(authorization.value), asset, nonce: authorization.nonce, authorization, signature, payload: raw, requirements, expiresTooSoon,
   };
 }
 
@@ -183,6 +184,35 @@ export class PaymentProcessor {
     throw new FacilitatorsDown();
   }
 
+  /**
+   * Checks a payment. Returns its transaction if it already reached us: an earlier attempt may have
+   * moved the money and then lost its answer. Null means it is good and still has to be settled.
+   */
+  async accept(p: Payment): Promise<Hex | null> {
+    try {
+      if (p.expiresTooSoon) throw new PaymentError("Payment expires too soon to cover the call; sign a new one");
+      await this.verify(p);
+      return null;
+    } catch (e) {
+      const landed = e instanceof PaymentError ? await this.findSettlement(p) : null;
+      if (landed) return landed;
+      throw e;
+    }
+  }
+
+  /** Whether a failed settlement was the payer's doing: the money is gone, or the signature was spent elsewhere. */
+  async payerAtFault(p: Payment): Promise<boolean> {
+    try {
+      const [balance, used] = await Promise.all([
+        this.client.readContract({ address: p.asset.address, abi: erc20Abi, functionName: "balanceOf", args: [p.payer] }),
+        this.client.readContract({ address: p.asset.address, abi: eip3009Abi, functionName: "authorizationState", args: [p.payer, p.nonce] }),
+      ]);
+      return balance < p.amount || used === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Can this wallet cover everything it has promised to calls still in flight? */
   async coversPending(p: Payment, pending: bigint): Promise<boolean> {
     if (pending <= p.amount) return true; // only this call, which verify() already covered
@@ -212,14 +242,25 @@ export class PaymentProcessor {
     return null;
   }
 
-  /** The transaction that used this signature in the last 15 minutes, if any. */
+  /**
+   * The transaction in the last 15 minutes that made this payment, if any. A used nonce alone proves nothing:
+   * the payer can sign the same nonce again for a transfer to someone else. Both tokens emit AuthorizationUsed
+   * and then, as the very next log, the transfer it authorized, so that one must be ours.
+   */
   async findSettlement(p: Payment): Promise<Hex | null> {
     try {
       const latest = await this.client.getBlockNumber();
       const logs = await this.client.getLogs({
         address: p.asset.address, event: eip3009Abi[2], args: { authorizer: p.payer, nonce: p.nonce }, fromBlock: latest > 900n ? latest - 900n : 0n, toBlock: latest,
       });
-      return logs[0]?.transactionHash ?? null;
+      const used = logs[0];
+      if (!used) return null;
+      const receipt = await this.client.getTransactionReceipt({ hash: used.transactionHash });
+      if (receipt.status !== "success") return null;
+      const paid = parseEventLogs({ abi: transferAbi, logs: receipt.logs }).some((l) =>
+        l.logIndex === used.logIndex + 1 && isAddressEqual(l.address, p.asset.address)
+        && isAddressEqual(l.args.from, p.payer) && isAddressEqual(l.args.to, p.authorization.to) && l.args.value === p.amount);
+      return paid ? used.transactionHash : null;
     } catch {
       return null;
     }

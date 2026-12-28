@@ -106,7 +106,7 @@ export async function callUpstream(routes: Route[], req: ChatRequest, maxTokens:
       if (signal.aborted) break;
     }
   }
-  throw new UpstreamError("No provider could serve this call. You were not charged.", routes.length ? 502 : 503, attempts);
+  throw new UpstreamError("No provider could serve this call.", routes.length ? 502 : 503, attempts);
 }
 
 /** Throws if the provider reports an error mid-stream or the stream stops before finishing. */

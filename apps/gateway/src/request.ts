@@ -1,16 +1,18 @@
 import { estimateTokens, type ModelSpec } from "@vellum-ink/config";
 import { z } from "zod";
 
+/** Labels have no use for more, and every character sent on has to be paid for. */
+const label = z.string().max(256);
 const textPart = z.object({ type: z.literal("text"), text: z.string() });
 const content = z.union([z.string(), z.array(textPart)], { error: "only text content is supported" });
-const toolCall = z.object({ id: z.string(), type: z.literal("function"), function: z.object({ name: z.string(), arguments: z.string() }) });
+const toolCall = z.object({ id: label, type: z.literal("function"), function: z.object({ name: label, arguments: z.string() }) });
 
 const message = z.discriminatedUnion("role", [
-  z.object({ role: z.literal("system"), content, name: z.string().optional() }),
-  z.object({ role: z.literal("developer"), content, name: z.string().optional() }),
-  z.object({ role: z.literal("user"), content, name: z.string().optional() }),
-  z.object({ role: z.literal("assistant"), content: content.nullish(), name: z.string().optional(), tool_calls: z.array(toolCall).optional() }),
-  z.object({ role: z.literal("tool"), content, tool_call_id: z.string() }),
+  z.object({ role: z.literal("system"), content, name: label.optional() }),
+  z.object({ role: z.literal("developer"), content, name: label.optional() }),
+  z.object({ role: z.literal("user"), content, name: label.optional() }),
+  z.object({ role: z.literal("assistant"), content: content.nullish(), name: label.optional(), tool_calls: z.array(toolCall).optional() }),
+  z.object({ role: z.literal("tool"), content, tool_call_id: label }),
 ]);
 
 /**
@@ -26,7 +28,7 @@ export const chatRequest = z.object({
   stream_options: z.object({ include_usage: z.boolean().optional() }).nullish(),
   temperature: z.number().min(0).max(2).nullish(),
   top_p: z.number().min(0).max(1).nullish(),
-  stop: z.union([z.string(), z.array(z.string()).max(4)]).nullish(),
+  stop: z.union([label, z.array(label).max(4)]).nullish(),
   seed: z.number().int().nullish(),
   presence_penalty: z.number().min(-2).max(2).nullish(),
   frequency_penalty: z.number().min(-2).max(2).nullish(),
@@ -38,7 +40,7 @@ export const chatRequest = z.object({
   tool_choice: z.union([z.enum(["none", "auto", "required"]), z.object({ type: z.literal("function"), function: z.object({ name: z.string() }) })]).optional(),
   parallel_tool_calls: z.boolean().optional(),
   response_format: z.record(z.string(), z.unknown()).optional(),
-  reasoning_effort: z.string().optional(),
+  reasoning_effort: label.optional(),
 });
 export type ChatRequest = z.output<typeof chatRequest>;
 
@@ -50,7 +52,8 @@ export function boundUsage(req: ChatRequest, model: ModelSpec): { prompt: number
   const extras = [req.tools, req.tool_choice, req.response_format].filter(Boolean);
   const text = req.messages.map((m) => {
     const body = typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text).join("\n");
-    return m.role === "assistant" && m.tool_calls ? body + JSON.stringify(m.tool_calls) : body;
+    const named = m.role === "tool" ? m.tool_call_id : (m.name ?? "");
+    return [named, body, m.role === "assistant" && m.tool_calls ? JSON.stringify(m.tool_calls) : ""].filter(Boolean).join("\n");
   });
   const prompt = overhead + estimateTokens(text.join("\n")) + (extras.length ? 300 + estimateTokens(JSON.stringify(extras)) : 0);
   const completion = Math.min(req.max_completion_tokens ?? req.max_tokens ?? DEFAULT_MAX_TOKENS, model.maxOutputTokens);

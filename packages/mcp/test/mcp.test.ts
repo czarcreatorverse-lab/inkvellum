@@ -90,6 +90,26 @@ describe("guardrails", () => {
     clock += 700_000;
     expect(Number(guardrails.status().spent_last_24h_usd)).toBe(0);
   });
+  it("counts a payment all day if the reply was lost", async () => {
+    const guardrails = rails();
+    const lossy = (async (url: string, init?: RequestInit) => {
+      const res = await t.app.request(url, init);
+      if (res.ok) throw new Error("socket hang up");
+      return res;
+    }) as typeof fetch;
+    await expect(make(guardrails, { fetcher: lossy }).chat(ask())).rejects.toThrow("socket hang up");
+    expect(t.facilitator.settle).toHaveBeenCalledTimes(1);
+    clock += 700_000;
+    expect(guardrails.status().spent_last_24h_usd).toBe("0.002000");
+  });
+  it("counts it all day if the gateway cannot tell whether it settled", async () => {
+    t.facilitator.settle.mockRejectedValue(new Error("timeout"));
+    const guardrails = rails();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(make(guardrails).chat(ask())).rejects.toThrow(/could not be confirmed/);
+    clock += 700_000;
+    expect(guardrails.status().spent_last_24h_usd).toBe("0.002000");
+  });
   it("fails closed on a corrupt ledger or a mistyped limit", async () => {
     writeFileSync(file, "{oops");
     await expect(make().chat(ask())).rejects.toThrow(/unreadable/);
@@ -210,6 +230,15 @@ describe("Tydro rail", () => {
     expect(line.borrow).toHaveBeenCalledTimes(1);
     expect(line.borrow).toHaveBeenCalledWith(5_000_000n);
     expect(guardrails.tydroDebt(SPONSOR)).toBe(5_000_000n);
+  });
+  it("draws more than the usual chunk when one call needs it", async () => {
+    const line = fakeTydro();
+    const big = { ...ask(), model: "claude-opus-5.6", max_tokens: 128_000 };
+    const guardrails = rails(10_000_000n, 10_000_000n);
+    const { receipt } = await borrower(line, guardrails, { autoBorrow: { chunk: 1_000_000n, termDays: 7 } }).chat(big);
+    const [drawn] = line.borrow.mock.calls[0]!;
+    expect(Number(drawn) / 1e6).toBeGreaterThanOrEqual(Number(receipt.pricing.charged_usdc));
+    expect(Number(drawn) / 1e6 - Number(receipt.pricing.charged_usdc)).toBeLessThan(0.01);
   });
   it.each<[string, State, () => Guardrails, RegExp]>([
     ["the allowance is too small", { allowance: 4_999_999n }, () => rails(), /allowance/],

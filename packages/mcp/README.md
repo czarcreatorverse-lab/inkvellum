@@ -43,7 +43,7 @@ A call paid from the wallet costs its quote, which is priced from `max_tokens`, 
 
 **On the Vellum pool, after its audit.** Set `VELLUM_CREDIT_POOL_ADDRESS`. `CREDIT_RAIL` picks `tydro`, `vellum-pool`, or `auto`, which tries Tydro first.
 
-With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call borrows `AUTO_BORROW_CHUNK_USD` (default 5) and carries on. It will not if the allowance or line is short, if its unpaid debt would pass `MAX_BORROW_USD` (default 5), if borrowing and spending together reach the daily limit, or once the loop-breaker has tripped. This is real debt and is never repaid automatically. A Vellum pool loan more than 3 days late forfeits its backing.
+With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call borrows `AUTO_BORROW_CHUNK_USD` (default 5), or more if one call needs it, and carries on. It will not if the allowance or line is short, if its unpaid debt would pass `MAX_BORROW_USD` (default 5), if borrowing and spending together reach the daily limit, or once the loop-breaker has tripped. This is real debt and is never repaid automatically. A Vellum pool loan more than 3 days late forfeits its backing.
 
 What the agent owes on Tydro is tracked in its ledger file, because Tydro only knows the sponsor's total. Deleting that file resets the count.
 

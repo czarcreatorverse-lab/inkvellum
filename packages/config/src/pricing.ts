@@ -37,18 +37,20 @@ export const formatAtomic = (units: bigint) => fixed(units, 6, 6);
 
 /**
  * Token estimate for quoting, without a per-vendor tokenizer. Linear time, and it
- * deliberately leans high on dense text (hashes, base64, CJK) so quotes cover real usage.
+ * deliberately leans high on dense text (hashes, base64, CJK) so quotes cover real usage. Every character
+ * must match something here: one that counts for nothing is one that callers can send for free.
  */
 export function estimateTokens(text: string): number {
   let tokens = 0;
-  for (const m of text.matchAll(/[A-Z]?[a-z]+|[A-Z]+|[0-9]+|[ \t]+|[\r\n]+|[\x21-\x7e]|[^\x00-\x7f]/gu)) {
+  for (const m of text.matchAll(/[A-Z]?[a-z]+|[A-Z]+| ?[0-9]+|[ \t]+|[\r\n]+|[\x21-\x7e]|[^\x00-\x7f]|[\x00-\x1f\x7f]/gu)) {
     const run = m[0];
     const c = run.codePointAt(0)!;
     if (c > 0x7f) tokens += c < 0x800 ? 1 : c < 0x10000 ? 1.5 : 3;
+    else if (c === 32 && /\d$/.test(run)) tokens += 1 + Math.ceil((run.length - 1) / 2); // the space is a token of its own here
     else if (c === 32 || c === 9) tokens += run.length === 1 ? 0 : run.length / 4;
     else if (c < 32) tokens += Math.ceil(run.length / 2);
     else if (c >= 48 && c <= 57) tokens += Math.ceil(run.length / 2);
-    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) tokens += Math.ceil(run.length / 5);
+    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) tokens += Math.ceil(run.length / (/[^aeiouy]{4}/i.test(run) ? 2 : 5)); // no vowels: random letters, not words
     else tokens += 1;
   }
   return Math.ceil(tokens * 1.1);

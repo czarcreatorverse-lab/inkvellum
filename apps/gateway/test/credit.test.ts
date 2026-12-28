@@ -4,7 +4,7 @@ import { getAddress, zeroAddress, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Indexer } from "../src/indexer";
-import { chat, payer, setup, sign, TX } from "./helpers";
+import { land, chat, payer, setup, sign, TX, VLM } from "./helpers";
 
 vi.spyOn(console, "warn").mockImplementation(() => {});
 vi.spyOn(console, "error").mockImplementation(() => {});
@@ -181,7 +181,10 @@ describe("prepaid top-ups", () => {
     t.facilitator.settle.mockRejectedValueOnce(new Error("timeout"));
     expect((await topup("5", header)).status).toBe(402);
     t.facilitator.verify.mockResolvedValue({ isValid: false, invalidReason: "nonce used" });
-    t.client.getLogs.mockResolvedValue([{ transactionHash: TX }]);
+    land(t, header["payment-signature"], { to: VLM });
+    expect((await topup("5", header)).status).toBe(402); // the same nonce, spent on someone else
+    expect(await balance()).toBe("0.000000");
+    land(t, header["payment-signature"]);
     expect((await topup("5", header)).status).toBe(200);
     expect((await topup("5", header)).status).toBe(409);
     expect(await balance()).toBe("5.000000");

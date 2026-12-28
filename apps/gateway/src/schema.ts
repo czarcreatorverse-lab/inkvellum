@@ -5,8 +5,10 @@ import * as lite from "drizzle-orm/sqlite-core";
 /**
  * The two dialects must stay in step. A payment row is the lock on one signed
  * authorization: `pending` while its call runs, deleted if the call fails.
+ * `unpaid` is a streamed answer that was never paid for. `failed` is not a lock but a count of answers withheld
+ * because the payer took the money away.
  */
-export type PaymentStatus = "pending" | "settled" | "unpaid";
+export type PaymentStatus = "pending" | "settled" | "unpaid" | "failed";
 
 /** Where a deposit came from. Borrowed credit must never be refunded as cash, so the source is kept. */
 export type CreditSource = "topup" | "loan" | "yield";
