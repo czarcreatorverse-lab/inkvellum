@@ -26,7 +26,7 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
         <form className="frame pad flex flex-col gap-7" onSubmit={(e) => e.preventDefault()}>
           <div>
             <Pills legend="Asset" name="asset" options={PAYMENT_ASSETS.map((a) => ({ value: a.symbol as string, label: a.symbol }))} value={symbol} onChange={setSymbol} />
-            {market?.full && <p className="mt-3 rounded-[10px] bg-violet-tint px-4 py-3 text-sm">Tydro’s {symbol} market is at or near its supply cap, so new deposits are likely to fail.{symbol !== "USDC" && " We recommend USDC for the v1.5 launch."}</p>}
+            {market?.full && <p className="mt-3 rounded-[18px] bg-violet-tint px-4 py-3 text-sm">Tydro’s {symbol} market is at or near its supply cap, so new deposits are likely to fail.{symbol !== "USDC" && " We recommend USDC for the v1.5 launch."}</p>}
           </div>
           <div className="grid gap-3">
             <label htmlFor="deposit" className="text-sm font-semibold">Deposit, in dollars</label>
@@ -43,7 +43,7 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
               <span className="font-normal text-muted">Live Tydro rates are unavailable, so enter your own.</span>
             </label>
           )}
-          <section aria-labelledby="market" className="mt-auto rounded-[10px] bg-ink p-5 text-white">
+          <section aria-labelledby="market" className="mt-auto rounded-[22px] bg-ink p-5 text-white">
             <h2 id="market" className="text-base tracking-tight">Live Tydro Market</h2>
             <dl className="mt-3 text-sm">
               {([[`${symbol} yearly rate`, market ? `${(apr * 100).toFixed(2)}%` : "Unavailable"], ["Protocol fee, on interest only", `${PROTOCOL_FEE_BPS / 100}%`], ["Principal withdrawable", "100%"]] as const).map(([k, v]) => (
@@ -61,7 +61,7 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
             <Stat label="Principal, untouched">{money(deposit, 0)}</Stat>
           </dl>
           {overCap && !market.full && (
-            <p className="rounded-[10px] bg-violet-tint px-5 py-4">Tydro would accept about {money(market.roomUsd!, 0)} more {symbol} right now, which is less than this deposit.</p>
+            <p className="rounded-[18px] bg-violet-tint px-5 py-4">Tydro would accept about {money(market.roomUsd!, 0)} more {symbol} right now, which is less than this deposit.</p>
           )}
           <div className="frame pad">
           <h2>Calls covered each day</h2>

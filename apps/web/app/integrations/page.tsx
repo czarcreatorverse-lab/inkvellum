@@ -51,7 +51,7 @@ export default function Integrations() {
       </PageHead>
       <div className="mt-3 grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="min-w-0 [scrollbar-width:none] max-lg:overflow-x-auto">
-          <ul className="flex gap-1 lg:sticky lg:top-4 lg:grid">{SECTIONS.map(([id, label]) => <li key={id}><a className="nav-link" href={`#${id}`}>{label}</a></li>)}</ul>
+          <ul className="flex gap-2 lg:sticky lg:top-4 lg:grid">{SECTIONS.map(([id, label]) => <li key={id}><a className="pill w-full lg:justify-start" href={`#${id}`}>{label}</a></li>)}</ul>
         </nav>
         <div className="grid min-w-0 gap-3">
           <Section id="chain">
