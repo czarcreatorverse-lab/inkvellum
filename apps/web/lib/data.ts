@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse, type ProtocolStats,
+  DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse,
 } from "@vellum-ink/config";
 import { createPublicClient, fallback, http, parseAbi } from "viem";
 import { GATEWAY_URL, HAS_GATEWAY } from "./site";
@@ -25,7 +25,6 @@ export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntr
   const res = await gateway<CatalogResponse>("/v1/models");
   return res ? { live: true, models: res.data, minCharge: Number(res.min_wallet_charge_usd) } : { live: false, models: snapshot(), minCharge: Number(DEFAULT_MIN_CHARGE_USD) };
 }
-export const getStats = () => gateway<ProtocolStats>("/v1/stats");
 
 export interface Market { symbol: string; apr: number; roomUsd: number | null; /** So close to its supply cap that ordinary deposits fail. */ full: boolean }
 

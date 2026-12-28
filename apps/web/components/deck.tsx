@@ -43,7 +43,6 @@ export function Deck({ models, markets }: { models: CatalogEntry[]; markets: Mar
             <button key={title} id={`deck-${i}`} type="button" role="tab" aria-selected={i === front} aria-controls="deck-panel" tabIndex={i === front ? 0 : -1} onClick={() => select(i)}
               data-side={slot < 0 ? "left" : slot > 0 ? "right" : undefined} className={`deck-card ${skin}`} style={{ "--slot": slot, "--away": Math.abs(slot) } as CSSProperties}>
               <span className="text-xl leading-tight font-bold tracking-tight">{title}</span>
-              <span className="font-mono text-sm">0{i + 1}</span>
             </button>
           );
         })}
@@ -147,7 +146,6 @@ function Receipts() {
   const json = JSON.stringify(r, null, 2);
   return (
     <Panel title="Proof for every call" note="A receipt lists the model, tokens, price and payment, signed by the gateway. Change one digit and the check fails. This one is real." side={<div className="max-h-72 overflow-y-auto rounded-[22px]"><Dark>{json}</Dark></div>}>
-      <p className="mb-5 font-mono text-sm">X-Inference-Receipt</p>
       <div className="flex flex-wrap gap-2">
         <Link href="/verify?sample=1" className="button">Verify this receipt</Link>
         <button type="button" className="button-ghost" aria-live="polite" onClick={() => copy(json)}>{label}</button>

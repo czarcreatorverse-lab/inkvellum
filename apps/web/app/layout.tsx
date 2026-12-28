@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <main className="flex-1 pt-3">{children}</main>
         <footer className="wrap mt-16 pb-4">
           <div className="flex flex-wrap justify-between gap-x-8 gap-y-2 rounded-[28px] bg-ink px-6 py-6 text-sm text-white">
-            <p>Vellum Ink ($VLM) on Ink, chain 57073</p>
+            <p>Vellum Ink</p>
             <a className="link hover:text-violet-soft" href="https://github.com/czarcreatorverse-lab/vellum-ink">Source</a>
           </div>
         </footer>
