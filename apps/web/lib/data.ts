@@ -3,9 +3,10 @@ import {
   DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse, type ProtocolStats,
 } from "@vellum-ink/config";
 import { createPublicClient, fallback, http, parseAbi } from "viem";
-import { GATEWAY_URL } from "./site";
+import { GATEWAY_URL, HAS_GATEWAY } from "./site";
 
 async function gateway<T>(path: string): Promise<T | null> {
+  if (!HAS_GATEWAY) return null;
   try {
     const res = await fetch(`${GATEWAY_URL}${path}`, { next: { revalidate: 30 }, signal: AbortSignal.timeout(4_000) });
     return res.ok ? ((await res.json()) as T) : null;
@@ -26,7 +27,7 @@ export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntr
 }
 export const getStats = () => gateway<ProtocolStats>("/v1/stats");
 
-export interface Market { symbol: string; apr: number; roomUsd: number | null }
+export interface Market { symbol: string; apr: number; roomUsd: number | null; /** So close to its supply cap that ordinary deposits fail. */ full: boolean }
 
 /** Current Tydro supply rates, and how much more each market will accept. Null if Ink cannot be read. */
 export async function getMarkets(): Promise<Market[] | null> {
@@ -36,7 +37,8 @@ export async function getMarkets(): Promise<Market[] | null> {
       const reserve = await client.readContract({ address: TYDRO_POOL, abi: tydroPoolAbi, functionName: "getReserveData", args: [asset.address] });
       const supplied = await client.readContract({ address: reserve.aTokenAddress, abi: parseAbi(["function totalSupply() view returns (uint256)"]), functionName: "totalSupply" });
       const cap = Number((reserve.configuration.data >> 116n) & ((1n << 36n) - 1n)); // Aave v3: supply cap, whole tokens; 0 = none
-      return { symbol: asset.symbol, apr: rayToApr(reserve.currentLiquidityRate), roomUsd: cap === 0 ? null : Math.max(0, cap - Number(supplied) / 1e6) };
+      const roomUsd = cap === 0 ? null : Math.max(0, cap - Number(supplied) / 1e6);
+      return { symbol: asset.symbol, apr: rayToApr(reserve.currentLiquidityRate), roomUsd, full: roomUsd !== null && roomUsd < cap * 0.0005 };
     }));
   } catch (e) {
     console.warn("Tydro rates unavailable:", (e as Error).message);

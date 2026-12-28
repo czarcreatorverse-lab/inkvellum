@@ -1,46 +1,59 @@
-import { TIERS, type CatalogEntry, type Tier } from "@vellum-ink/config";
-import { rate } from "@/lib/site";
+"use client";
+import { type CatalogEntry, type Tier } from "@vellum-ink/config";
+import { useState } from "react";
+import { rate, VLM_TOKEN } from "@/lib/site";
+import { useCopy } from "./code";
+import { Pills } from "./ui";
+
+type Filter = "all" | Tier;
+const FILTERS: { value: Filter; label: string }[] = [{ value: "all", label: "All" }, { value: "frontier", label: "Frontier" }, { value: "fast", label: "Agent Loops" }, { value: "private", label: "Private TEE" }];
 
 export function PricingTable({ models, live, minCharge }: { models: CatalogEntry[]; live: boolean; minCharge: number }) {
-  const spread = (models[0]?.pricing.default_spread_bps ?? 0) / 100;
+  const [plan, setPlan] = useState<"standard" | "holder">("standard");
+  const [filter, setFilter] = useState<Filter>("all");
+  const percent = (bps = 0) => `${bps / 100}%`;
+  const first = models[0]?.pricing;
+  const rows = models.filter((m) => filter === "all" || m.tier === filter);
+  const price = (m: CatalogEntry, side: "input" | "output") => rate(m.pricing.wholesale[side] * (1 + (plan === "holder" ? m.pricing.holder_spread_bps : m.pricing.default_spread_bps) / 10_000));
   return (
-    <>
-      <div className="grid gap-12">
-        {(Object.keys(TIERS) as Tier[]).map((tier) => {
-          const rows = models.filter((m) => m.tier === tier);
-          return (
-            <section key={tier} className="grid gap-4 md:grid-cols-[13rem_1fr] md:gap-8">
-              <div>
-                <h3>{TIERS[tier].label}</h3>
-                <p className="mt-1 text-sm text-wash">{TIERS[tier].blurb}</p>
-              </div>
-              {rows.length === 0 ? <p className="text-wash">Listed by the gateway once an endpoint is configured.</p> : (
-                <table className="data">
-                  <thead><tr><th scope="col">Model</th><th scope="col" className="num">Input</th><th scope="col" className="num">Output</th></tr></thead>
-                  <tbody>
-                    {rows.map((m) => (
-                      <tr key={m.id}>
-                        <td>
-                          <span className="font-medium">{m.name}</span>
-                          {!m.available && <span className="ml-2 text-sm text-wash">Not available yet</span>}
-                          <span className="block font-mono text-xs text-wash">{m.id}</span>
-                        </td>
-                        <td className="num">{rate(m.pricing.wholesale.input)}</td>
-                        <td className="num">{rate(m.pricing.wholesale.output)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          );
-        })}
+    <div className="frame pad mt-6">
+      <div className="flex flex-wrap justify-between gap-x-8 gap-y-3">
+        <Pills legend="Tier" hideLegend name="tier" options={FILTERS} value={filter} onChange={setFilter} />
+        <Pills legend="Rate" hideLegend name="plan" value={plan} onChange={setPlan} options={[{ value: "standard", label: `Standard ${percent(first?.default_spread_bps)}` }, { value: "holder", label: `$VLM Holder ${percent(first?.holder_spread_bps)}` }]} />
       </div>
-      <p className="mt-6 text-sm text-wash">
-        Provider rates in USD per 1M tokens. Vellum adds {spread}%, or nothing for $VLM holders. Some models cost more on very long prompts.
-        {minCharge > 0 && ` A call paid from a wallet costs at least $${minCharge}, which covers its network fee. Prepaid calls have no minimum.`}
-        {!live && " The gateway is unreachable, so these are the last published prices."}
+      {plan === "holder" && !VLM_TOKEN && <p className="mt-5 rounded-[18px] bg-violet-tint px-4 py-3">The holder rate is not live yet. It starts with the $VLM token, and until then every wallet pays the standard rate.</p>}
+      {rows.length === 0 ? <p className="mt-6 text-muted">No private models yet. They appear here once a TEE endpoint is connected.</p> : (
+        <table className="data mt-4">
+          <thead><tr><th scope="col">Model</th><th scope="col" className="max-md:hidden">Tier</th><th scope="col" className="num">Input</th><th scope="col" className="num">Output</th></tr></thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.id}>
+                <td>
+                  <span className="font-semibold">{m.name}</span>{!m.available && <span className="ml-2 text-sm text-muted">Not available yet</span>}
+                  <ModelId id={m.id} />
+                </td>
+                <td className="text-muted max-md:hidden">{FILTERS.find((f) => f.value === m.tier)?.label}</td>
+                <td className="num">{price(m, "input")}</td>
+                <td className="num">{price(m, "output")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mt-5 max-w-[80ch] text-sm text-muted">
+        USD per 1M tokens, spread included. Some models cost more on very long prompts.
+        {minCharge > 0 && ` A call paid from a wallet costs at least $${minCharge}, which covers its network fee.`}
+        {!live && " Live prices are unavailable, so these are the last published ones."}
       </p>
-    </>
+    </div>
+  );
+}
+
+function ModelId({ id }: { id: string }) {
+  const { copy, label } = useCopy();
+  return (
+    <button type="button" onClick={() => copy(id)} aria-label={`Copy model ID ${id}`} className="group flex min-h-8 flex-wrap items-center gap-x-2 text-left font-mono text-[0.8125rem] text-muted hover:text-violet">
+      {id}<span aria-live="polite" className="font-sans font-semibold text-violet">{label}</span>
+    </button>
   );
 }
