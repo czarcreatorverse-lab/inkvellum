@@ -1,6 +1,6 @@
 # @vellum-ink/mcp
 
-MCP server and TypeScript SDK for [Vellum Ink](https://vellumink.xyz): AI inference on Ink, paid per call in USDC or USD₮0. No signup, and the agent's wallet needs no ETH unless it borrows.
+MCP server and TypeScript SDK for [Vellum Ink](https://github.com/czarcreatorverse-lab/vellum-ink): AI inference on Ink, paid per call in USDC or USD₮0. No signup, and the agent's wallet needs no ETH unless it borrows.
 
 ```json
 {
@@ -9,7 +9,7 @@ MCP server and TypeScript SDK for [Vellum Ink](https://vellumink.xyz): AI infere
       "command": "npx",
       "args": ["-y", "@vellum-ink/mcp"],
       "env": {
-        "VELLUM_GATEWAY_URL": "https://your-gateway",
+        "VELLUM_GATEWAY_URL": "https://gateway-production-7535651b.up.railway.app",
         "AGENT_PRIVATE_KEY": "0x…",
         "MAX_USD_PER_CALL": "0.25",
         "MAX_USD_PER_DAY": "5"
@@ -42,6 +42,8 @@ With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call draws 
 Other settings: `VELLUM_PAY_WITH` (`USDC` or `USDT0`), `VELLUM_RECEIPT_SIGNER` (pins the key receipts are checked against), `VELLUM_LEDGER_PATH`.
 
 ## SDK
+
+Set `VELLUM_GATEWAY_URL` and `AGENT_PRIVATE_KEY` as above.
 
 ```ts
 import { clientFromEnv } from "@vellum-ink/mcp";
