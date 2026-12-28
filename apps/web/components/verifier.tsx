@@ -1,10 +1,10 @@
 "use client";
 import { explorerAddress, explorerTx, ink, verifyReceipt, type InferenceReceipt, type ReceiptCheck } from "@vellum-ink/config";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPublicClient, fallback, http, isAddress, isAddressEqual, isHash, parseAbi, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, type Address } from "viem";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { askGateway, RECEIPT_SIGNER } from "@/lib/site";
+import { Params } from "./params";
 
 async function load<T>(path: string): Promise<T> {
   const res = await askGateway(path);
@@ -26,7 +26,10 @@ async function check(input: string, trusted?: Address): Promise<{ receipt: Infer
   if (!receipt.tokens || !receipt.pricing || !receipt.signature) throw new Error("That JSON is not a Vellum Ink receipt.");
   const signer = trusted ?? RECEIPT_SIGNER ?? (await load<{ receiptSigner: string }>("/.well-known/x402.json")).receiptSigner;
   if (!isAddress(signer)) throw new Error("The gateway publishes no receipt signer.");
-  return { receipt, result: await verifyReceipt(receipt, signer) };
+  const result = await verifyReceipt(receipt, signer);
+  const { prompt, completion, total } = receipt.tokens;
+  const adds = [prompt, completion, total].every((n) => Number.isSafeInteger(n) && n >= 0) && prompt + completion === total;
+  return { receipt, result: result.valid && !adds ? { valid: false, reason: "The token counts do not add up" } : result };
 }
 
 type Payment = "confirmed" | "missing" | "prepaid" | "unreachable";
@@ -49,10 +52,7 @@ async function checkPayment(r: InferenceReceipt): Promise<Payment> {
 type Done = { receipt: InferenceReceipt; result: ReceiptCheck; payment?: Payment };
 
 export function Verifier() {
-  const params = useSearchParams();
-  const linked = params.get("id") ?? "";
-  const sample = params.has("sample");
-  const [input, setInput] = useState(linked);
+  const [input, setInput] = useState("");
   const [state, setState] = useState<{ loading?: boolean; error?: string; done?: Done }>({});
   const latest = useRef(0);
 
@@ -73,13 +73,14 @@ export function Verifier() {
     setInput(json);
     void run(json, SAMPLE_RECEIPT.signer); // its signer ships with the site, so this works with no gateway
   };
-  useEffect(() => {
-    if (linked) { setInput(linked); void run(linked); } else if (sample) loadSample();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linked, sample]);
+  const open = (params: URLSearchParams) => {
+    const id = params.get("id");
+    if (id) { setInput(id); void run(id); } else if (params.has("sample")) loadSample();
+  };
 
   return (
-    <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+    <div className={`mt-3 grid gap-3 lg:grid-cols-2 ${state.done ? "items-start" : ""}`}>
+      <Params onRead={open} />
       <form className="frame pad" onSubmit={(e) => { e.preventDefault(); void run(input); }}>
         <label htmlFor="receipt" className="text-sm font-semibold">Receipt ID or JSON</label>
         <textarea id="receipt" rows={12} spellCheck={false} className="field mt-3 text-sm!" value={input} onChange={(e) => setInput(e.target.value)} />
@@ -88,12 +89,35 @@ export function Verifier() {
           <button type="button" className="button-ghost" onClick={loadSample}>Load sample receipt</button>
         </div>
       </form>
-      <div role="status" className="min-w-0">
+      <div role="status" className="flex min-w-0 flex-col gap-3">
         {state.error && <p className="rounded-[28px] bg-ink px-6 py-5 text-white">{state.error}</p>}
         {state.done && <Result {...state.done} />}
-        {!state.error && !state.done && <p className="rounded-[28px] border border-dashed border-muted px-6 py-5 text-muted">The result will appear here. No receipt to hand? Load the sample, from a real paid call.</p>}
+        {!state.done && <Blueprint />}
       </div>
     </div>
+  );
+}
+
+const CHECKS = [
+  ["Signer Pinning", "The signature must come from Vellum Ink’s published key, not just any key."],
+  ["Canonical Signature", "The receipt is rebuilt byte for byte, so one changed digit breaks it."],
+  ["Exact Token Accounting", "Prompt and completion tokens must add up to the signed total."],
+  ["Ink #57073 Settlement Tx", "The transaction must exist on Ink and move the exact amount from the payer."],
+] as const;
+
+function Blueprint() {
+  return (
+    <section className="frame pad flex grow flex-col" aria-labelledby="checks">
+      <h2 id="checks" className="text-2xl">Four checks, in your browser</h2>
+      <ol className="mt-4 flex grow flex-col">
+        {CHECKS.map(([name, text], i) => (
+          <li key={name} className="flex grow items-center gap-4 border-t border-rule py-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-violet font-mono text-violet" aria-hidden="true">{i + 1}</span>
+            <div><h3 className="text-base">{name}</h3><p className="text-sm text-muted">{text}</p></div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

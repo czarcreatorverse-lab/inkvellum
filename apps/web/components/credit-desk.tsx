@@ -15,16 +15,16 @@ const dollars = (units: bigint, digits = 2) => money(Number(units) / 1e6, digits
 const usd = (text: string) => money(Number(text));
 const toUnits = (text: string) => (/^\d+(\.\d{1,6})?$/.test(text) ? parseUnits(text, 6) : 0n);
 
-export const CreditDesk = () => <WalletProvider><Desk /></WalletProvider>;
+export const CreditDesk = (props: { renderedAt: number }) => <WalletProvider><Desk {...props} /></WalletProvider>;
 
-function Desk() {
+function Desk({ renderedAt }: { renderedAt: number }) {
   const { address } = useConnection();
   const [typed, setTyped] = useState("");
   const agent = isAddress(typed) ? typed : typed === "" ? address : undefined;
   const credit = useQuery({ queryKey: ["credit", agent], queryFn: () => getAgentCredit(agent!), enabled: Boolean(CREDIT_POOL && agent), refetchInterval: 15_000 });
   return (
     <>
-      <BorrowForm agent={agent} credit={credit.data} />
+      <BorrowForm agent={agent} credit={credit.data} renderedAt={renderedAt} />
       {CREDIT_POOL && address && (
         <div className="mt-6 max-w-xl">
           <label htmlFor="agent" className="text-sm font-medium">Agent wallet</label>
@@ -38,10 +38,10 @@ function Desk() {
   );
 }
 
-function BorrowForm({ agent, credit }: { agent?: Address; credit?: AgentCredit }) {
+function BorrowForm({ agent, credit, renderedAt }: { agent?: Address; credit?: AgentCredit; renderedAt: number }) {
   const [amount, setAmount] = useState(5);
   const [term, setTerm] = useState<number>(7);
-  const [now, setNow] = useState<number | null>(null); // dates only exist in the reader's time zone
+  const [now, setNow] = useState(renderedAt); // then corrected from the reader's clock
   useEffect(() => setNow(Date.now()), []);
   const steps = useSteps();
 
@@ -64,7 +64,7 @@ function BorrowForm({ agent, credit }: { agent?: Address; credit?: AgentCredit }
             ["AI balance after", money(balance + amount)],
             ["Fee (1% per 30 days)", dollars(fee, 4)],
             ["You repay", dollars(units + fee, 4)],
-            ["Due", now ? day(now + term * DAY_MS) : "…"],
+            ["Due (UTC)", day(now + term * DAY_MS)],
           ] as const).map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 border-b border-rule py-2.5"><dt className="text-muted">{k}</dt><dd className="font-mono">{v}</dd></div>
           ))}

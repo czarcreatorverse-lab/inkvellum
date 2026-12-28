@@ -11,6 +11,11 @@ export function useCopy() {
   return { copy, label: { idle: "Copy", copied: "Copied", failed: "Select to copy" }[state] };
 }
 
+export function CopyButton({ text, name }: { text: string; name: string }) {
+  const { copy, label } = useCopy();
+  return <button type="button" onClick={() => copy(text)} aria-label={`${label} ${name}`} className="min-h-9 shrink-0 rounded-full border border-rule px-3 font-sans text-[0.8125rem] font-semibold hover:border-ink"><span aria-live="polite">{label === "Select to copy" ? "Failed" : label}</span></button>;
+}
+
 const Pre = ({ children }: { children: string }) => (
   <pre tabIndex={0} className="overflow-x-auto p-5 font-mono text-[0.8125rem] leading-6"><code>{children}</code></pre>
 );
