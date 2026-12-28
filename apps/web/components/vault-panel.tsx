@@ -51,10 +51,10 @@ function Panel({ symbol, amount }: { symbol: string; amount: string }) {
   }
 
   return (
-    <section aria-labelledby="vault" className="sheet mt-16 grid gap-6 p-6 md:grid-cols-[1fr_auto] md:items-center md:p-9">
+    <section aria-labelledby="vault" className="frame pad mt-3 grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
       <div>
         <h2 id="vault">{vault ? "Deposit to the vault" : "Coming in v1.5 post-audit"}</h2>
-        <p className="mt-3 max-w-[58ch] text-wash">
+        <p className="mt-3 max-w-[58ch] text-muted">
           The vault supplies deposits to Tydro, and only interest above your principal can become credit. Withdrawals rely on Tydro having funds available.
           {!vault && " Deposits stay closed until the contract has been independently audited."}
         </p>

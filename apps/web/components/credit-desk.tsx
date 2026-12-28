@@ -1,14 +1,15 @@
 "use client";
 import { CREDIT_RULES, CREDIT_TERMS, creditFee, creditPoolAbi, erc20Abi, ink, USDC, vouchConsent, type AgentCredit } from "@vellum-ink/config";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { formatUnits, isAddress, isAddressEqual, parseUnits, type Address } from "viem";
 import { useConnection, useReadContract, useSignTypedData } from "wagmi";
 import { day, getAgentCredit, getPoolCredit, postSponsorRequest } from "@/lib/credit";
 import { CREDIT_POOL, money, VAULTS } from "@/lib/site";
+import { Pills, Tabs } from "./ui";
 import { Connected, StepStatus, useSteps, WalletProvider } from "./wallet";
 
-const AMOUNTS = [5, 10, 25, 100] as const;
+const AMOUNTS = [5, 10, 25, 100];
 const DAY_MS = 86_400_000;
 const dollars = (units: bigint, digits = 2) => money(Number(units) / 1e6, digits);
 const usd = (text: string) => money(Number(text));
@@ -28,7 +29,7 @@ function Desk() {
         <div className="mt-6 max-w-xl">
           <label htmlFor="agent" className="text-sm font-medium">Agent wallet</label>
           <input id="agent" className="field mt-2" spellCheck={false} placeholder={address} value={typed} onChange={(e) => setTyped(e.target.value.trim())} aria-describedby="agent-help" />
-          <p id="agent-help" className="mt-2 text-sm text-wash">{typed && !agent ? "That is not a complete address." : "Leave empty to use your connected wallet."}{credit.error && ` ${credit.error.message}`}</p>
+          <p id="agent-help" className="mt-2 text-sm text-muted">{typed && !agent ? "That is not a complete address." : "Leave empty to use your connected wallet."}{credit.error && ` ${credit.error.message}`}</p>
         </div>
       )}
       {credit.data && <LoanStatus credit={credit.data} />}
@@ -37,25 +38,9 @@ function Desk() {
   );
 }
 
-function Choice<T extends number>({ legend, name, options, value, onChange, label }: { legend: string; name: string; options: readonly T[]; value: T; onChange: (v: T) => void; label: (v: T) => string }) {
-  return (
-    <fieldset>
-      <legend className="text-sm font-medium">{legend}</legend>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {options.map((o) => (
-          <label key={o} className="cursor-pointer">
-            <input type="radio" name={name} className="peer sr-only" checked={value === o} onChange={() => onChange(o)} />
-            <span className="inline-flex min-h-11 min-w-16 items-center justify-center border border-wash px-4 font-mono peer-checked:border-violet peer-checked:bg-violet peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-violet">{label(o)}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 function BorrowForm({ agent, credit }: { agent?: Address; credit?: AgentCredit }) {
-  const [amount, setAmount] = useState<(typeof AMOUNTS)[number]>(5);
-  const [term, setTerm] = useState<(typeof CREDIT_TERMS)[number]>(7);
+  const [amount, setAmount] = useState(5);
+  const [term, setTerm] = useState<number>(7);
   const [now, setNow] = useState<number | null>(null); // dates only exist in the reader's time zone
   useEffect(() => setNow(Date.now()), []);
   const steps = useSteps();
@@ -67,13 +52,13 @@ function BorrowForm({ agent, credit }: { agent?: Address; credit?: AgentCredit }
   const label = !credit ? "Loading your line" : !credit.line ? "Open a line below first" : units > available ? `${dollars(available)} available` : `Borrow ${money(amount, 0)}`;
 
   return (
-    <section aria-label="Borrow" className="sheet mt-12 grid gap-10 p-6 md:grid-cols-2 md:p-9">
+    <section aria-label="Borrow" className="frame pad mt-3 grid gap-10 md:grid-cols-2">
       <div className="grid content-start gap-8">
-        <Choice legend="1. Amount" name="amount" options={AMOUNTS} value={amount} onChange={setAmount} label={(v) => `$${v}`} />
-        <Choice legend="2. Repay within" name="term" options={CREDIT_TERMS} value={term} onChange={setTerm} label={(v) => `${v} days`} />
+        <Pills legend="Amount" name="amount" options={AMOUNTS.map((v) => ({ value: v, label: `$${v}` }))} value={amount} onChange={setAmount} />
+        <Pills legend="Repay within" name="term" options={CREDIT_TERMS.map((v) => ({ value: v as number, label: `${v} days` }))} value={term} onChange={setTerm} />
       </div>
       <div>
-        <p className="text-sm font-medium">3. Check and borrow</p>
+        <p className="text-sm font-semibold">Check and borrow</p>
         <dl className="mt-3">
           {([
             ["AI balance after", money(balance + amount)],
@@ -81,10 +66,10 @@ function BorrowForm({ agent, credit }: { agent?: Address; credit?: AgentCredit }
             ["You repay", dollars(units + fee, 4)],
             ["Due", now ? day(now + term * DAY_MS) : "…"],
           ] as const).map(([k, v]) => (
-            <div key={k} className="flex items-baseline justify-between gap-4 border-b border-rule py-2.5"><dt className="text-wash">{k}</dt><dd className="font-mono">{v}</dd></div>
+            <div key={k} className="flex items-baseline justify-between gap-4 border-b border-rule py-2.5"><dt className="text-muted">{k}</dt><dd className="font-mono">{v}</dd></div>
           ))}
         </dl>
-        <p className="mt-3 text-sm text-wash">The fee is owed in full even if you repay early. More than 3 days late, the line’s backing covers the loan and the agent’s record shows a default.</p>
+        <p className="mt-3 text-sm text-muted">The fee is owed in full even if you repay early. More than 3 days late, the line’s backing covers the loan and the agent’s record shows a default.</p>
         <div className="mt-5">
           {!CREDIT_POOL ? <button type="button" className="button" disabled>Opens after the audit</button> : (
             <Connected>
@@ -119,10 +104,10 @@ function LoanStatus({ credit }: { credit: AgentCredit }) {
       {credit.open_loans.map((loan) => {
         const qualifies = Date.parse(loan.qualifies_at);
         return (
-          <div key={loan.id} className="mt-4 flex flex-wrap items-center justify-between gap-4 border-l-2 border-violet pl-4">
+          <div key={loan.id} className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-[18px] bg-violet-tint p-4">
             <p>
               Loan {loan.id}: <span className="font-mono">{money(Number(loan.owed_usd), 4)}</span> due {day(loan.due_at)}.{" "}
-              <span className="text-wash">{Date.parse(loan.default_after) < Date.now() ? "It is past the grace period and can be settled from its backing at any time."
+              <span className="text-muted">{Date.parse(loan.default_after) < Date.now() ? "It is past the grace period and can be settled from its backing at any time."
                 : qualifies > Date.now() ? `To count toward a higher limit, repay from ${day(qualifies)} until ${day(loan.default_after)}, which includes 3 days of grace.` : `It qualifies now. Repay before ${day(loan.default_after)}.`}</span>
             </p>
             <Connected>
@@ -145,34 +130,22 @@ function LoanStatus({ credit }: { credit: AgentCredit }) {
   );
 }
 
-const MODES = ["Starter bond", "Tydro-backed", "Sponsor an agent"] as const;
+const MODES = ["Starter Bond", "Tydro-Backed", "Sponsor"] as const;
 type ModeProps = { agent?: Address; credit?: AgentCredit };
 
 function Modes(props: ModeProps) {
   const [mode, setMode] = useState(0);
-  const move = (e: KeyboardEvent) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    const next = (mode + step + MODES.length) % MODES.length;
-    setMode(next);
-    document.getElementById(`mode-${next}`)?.focus();
-  };
   const Panel = [Starter, Tydro, Sponsor][mode]!;
   return (
     <section aria-labelledby="modes" className="mt-20">
-      <h2 id="modes">Three ways to back a line</h2>
-      <div role="tablist" aria-labelledby="modes" className="mt-6 flex flex-wrap gap-x-7 border-b border-rule" onKeyDown={move}>
-        {MODES.map((m, i) => (
-          <button key={m} id={`mode-${i}`} type="button" role="tab" aria-selected={mode === i} aria-controls="mode-panel" tabIndex={mode === i ? 0 : -1} onClick={() => setMode(i)}
-            className={`min-h-11 border-b-2 ${mode === i ? "border-violet font-medium" : "border-transparent text-wash"}`}>{m}</button>
-        ))}
-      </div>
-      <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${mode}`} className="mt-7 max-w-3xl"><Panel key={mode} {...props} /></div>
+      <h2 id="modes" className="mb-6">Three ways to back a line</h2>
+      <Tabs id="mode" label="Ways to back a line" items={MODES} value={mode} onChange={setMode} />
+      <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${mode}`} className="frame pad mt-4"><div className="max-w-3xl"><Panel key={mode} {...props} /></div></div>
     </section>
   );
 }
 
-const Live = ({ children }: { children: ReactNode }) => (CREDIT_POOL ? <div className="mt-6"><Connected>{children}</Connected></div> : <p className="mt-6 text-sm text-wash">Opens once the contracts have been independently audited.</p>);
+const Live = ({ children }: { children: ReactNode }) => (CREDIT_POOL ? <div className="mt-6"><Connected>{children}</Connected></div> : <p className="mt-6 text-sm text-muted">Opens once the contracts have been independently audited.</p>);
 
 function Starter({ agent, credit }: ModeProps) {
   const { address } = useConnection();
@@ -188,7 +161,7 @@ function Starter({ agent, credit }: ModeProps) {
         })}>{credit?.line ? "This agent has a line" : "Post $5 bond"}</button>
         <details className="mt-6">
           <summary className="cursor-pointer py-2">Does the agent have its own wallet?</summary>
-          <p className="mt-2 text-sm text-wash">Connect with the agent’s wallet and name the wallet that will manage its lines. Nobody can open a line for an agent without this.</p>
+          <p className="mt-2 text-sm text-muted">Connect with the agent’s wallet and name the wallet that will manage its lines. Nobody can open a line for an agent without this.</p>
           <label htmlFor="owner" className="mt-4 block text-sm font-medium">Managing wallet</label>
           <input id="owner" className="field mt-2" spellCheck={false} value={owner} onChange={(e) => setOwner(e.target.value.trim())} />
           <button type="button" className="button mt-3" disabled={steps.busy || !isAddress(owner)} onClick={() => steps.run("Manager set", (write) =>
@@ -213,7 +186,7 @@ function Tydro({ agent, credit }: ModeProps) {
       <p>Lock USDC vault shares and borrow up to half their value, $500 at most. The deposit keeps earning on Tydro, and its interest can pay down the loan. If a loan defaults, only that agent’s locked shares are sold to cover it.</p>
       <label htmlFor="collateral" className="mt-6 block text-sm font-medium">Vault shares to lock (1 share = $1 deposited)</label>
       <input id="collateral" inputMode="decimal" className="field mt-2 max-w-xs" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
-      <p className="mt-2 text-sm">Line: <span className="font-mono">{dollars(limit)}</span>{held.data !== undefined && <span className="text-wash">. You hold {Number(formatUnits(held.data, 6)).toLocaleString("en-US", { maximumFractionDigits: 2 })} shares.</span>}</p>
+      <p className="mt-2 text-sm">Line: <span className="font-mono">{dollars(limit)}</span>{held.data !== undefined && <span className="text-muted">. You hold {Number(formatUnits(held.data, 6)).toLocaleString("en-US", { maximumFractionDigits: 2 })} shares.</span>}</p>
       <Live>
         <button type="button" className="button" disabled={steps.busy || !vault || !agent || Boolean(credit?.line) || limit < CREDIT_RULES.minDraw || units > (held.data ?? 0n)} onClick={() => steps.run("Line opened", async (write, approve) => {
           await approve(vault!, CREDIT_POOL!, units);
@@ -258,7 +231,7 @@ function Sponsor({ agent, credit }: ModeProps) {
       <Live>
         <h3>Agents asking for a sponsor</h3>
         {pool.error && <p className="mt-3">{pool.error.message}</p>}
-        {pool.data?.sponsor_requests.length === 0 && <p className="mt-3 text-wash">Nobody is asking right now.</p>}
+        {pool.data?.sponsor_requests.length === 0 && <p className="mt-3 text-muted">Nobody is asking right now.</p>}
         <ul className="mt-3">
           {pool.data?.sponsor_requests.map((r) => {
             const need = toUnits(r.limit_usd);
@@ -284,7 +257,7 @@ function Sponsor({ agent, credit }: ModeProps) {
           </p>
         )}
         <h3 className="mt-10">Ask for a sponsor</h3>
-        <p className="mt-2 text-sm text-wash">Signing is free. The agent needs to have had a line before, and must have none open when a sponsor accepts.</p>
+        <p className="mt-2 text-sm text-muted">Signing is free. The agent needs to have had a line before, and must have none open when a sponsor accepts.</p>
         <label htmlFor="limit" className="mt-4 block text-sm font-medium">Line in dollars, 25 to 500</label>
         <div className="mt-2 flex flex-wrap gap-3">
           <input id="limit" inputMode="decimal" className="field max-w-40" value={limit} onChange={(e) => setLimit(e.target.value.trim())} />

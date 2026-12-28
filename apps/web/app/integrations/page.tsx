@@ -1,33 +1,14 @@
 import { explorerAddress, INK_CHAIN_ID, INK_EXPLORER_URL, INK_NETWORK, INK_RPC_URLS, INKGENTIC_DIRECTORY, PAYMENT_ASSETS, TYDRO_POOL } from "@vellum-ink/config";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { PageHead } from "@/components/art";
 import { Code } from "@/components/code";
 import { GATEWAY_URL } from "@/lib/site";
+import { mcpConfig, OPENAI, SDK } from "@/lib/snippets";
 
 export const metadata: Metadata = { title: "Integrate", description: "Chain parameters, x402 headers, SDK and MCP configuration for Vellum Ink." };
 
-const OPENAI = `import OpenAI from "openai";
-import { x402Client } from "@x402/core/client";
-import { ExactEvmScheme } from "@x402/evm/exact/client";
-import { wrapFetchWithPayment } from "@x402/fetch";
-import { privateKeyToAccount } from "viem/accounts";
-
-const account = privateKeyToAccount(process.env.AGENT_PRIVATE_KEY as \`0x\${string}\`);
-const payer = new x402Client().register("${INK_NETWORK}", new ExactEvmScheme(account));
-
-const openai = new OpenAI({
-  baseURL: "${GATEWAY_URL}/v1",
-  apiKey: "unused", // the payment is the credential
-  fetch: wrapFetchWithPayment(fetch, payer),
-});
-
-const answer = await openai.chat.completions.create({
-  model: "claude-sonnet-5.6",
-  messages: [{ role: "user", content: "Hello" }],
-  max_tokens: 300,
-});`;
-
-const mcp = (extra = {}) => JSON.stringify({ mcpServers: { "vellum-ink": { ...extra, command: "npx", args: ["-y", "@vellum-ink/mcp"], env: { VELLUM_GATEWAY_URL: GATEWAY_URL, AGENT_PRIVATE_KEY: "0x...", MAX_USD_PER_CALL: "0.25", MAX_USD_PER_DAY: "5" } } } }, null, 2);
+const CHAIN = JSON.stringify({ chainId: INK_CHAIN_ID, caip2: INK_NETWORK, name: "Ink", nativeCurrency: "ETH", rpcUrls: INK_RPC_URLS, explorer: INK_EXPLORER_URL }, null, 2);
 
 const CHALLENGE = JSON.stringify({
   x402Version: 2,
@@ -47,7 +28,7 @@ const SECTIONS = [["chain", "Chain"], ["openai", "OpenAI SDK"], ["mcp", "MCP cli
 
 function Section({ id, children }: { id: (typeof SECTIONS)[number][0]; children: ReactNode }) {
   return (
-    <section id={id} className="grid min-w-0 gap-5 border-t border-rule py-12 first:border-t-0 first:pt-0">
+    <section id={id} className="frame pad grid min-w-0 scroll-mt-4 gap-5">
       <h2>{SECTIONS.find(([key]) => key === id)![1]}</h2>
       {children}
     </section>
@@ -60,15 +41,17 @@ const Address = ({ value }: { value: string }) => <a className="link" href={expl
 
 export default function Integrations() {
   return (
-    <div className="wrap py-14 md:py-20">
-      <h1>Integrate</h1>
-      <p className="mt-6 max-w-[58ch] text-lg">One OpenAI-compatible endpoint, paid with x402 v2 on Ink. Everything here is ready to copy.</p>
-      <div className="mt-14 grid gap-10 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-16">
-        <nav aria-label="On this page" className="hidden lg:block">
-          <ul className="sticky top-8 text-sm">{SECTIONS.map(([id, label]) => <li key={id}><a className="block py-1.5 hover:text-violet" href={`#${id}`}>{label}</a></li>)}</ul>
+    <div className="wrap">
+      <PageHead title="Integrate" motif="integrate">
+        <p>One OpenAI-compatible endpoint, paid with x402 v2 on Ink. Everything here is ready to copy.</p>
+      </PageHead>
+      <div className="mt-3 grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="On this page" className="min-w-0 [scrollbar-width:none] max-lg:overflow-x-auto">
+          <ul className="flex gap-2 lg:sticky lg:top-4 lg:grid">{SECTIONS.map(([id, label]) => <li key={id}><a className="pill w-full lg:justify-start" href={`#${id}`}>{label}</a></li>)}</ul>
         </nav>
-        <div className="min-w-0">
+        <div className="grid min-w-0 gap-3">
           <Section id="chain">
+            <Code label="Ink Mainnet">{CHAIN}</Code>
             <table className="data"><tbody>
               <Row k="Gateway">{GATEWAY_URL}</Row>
               <Row k="Network">Ink Mainnet</Row>
@@ -88,8 +71,9 @@ export default function Integrations() {
 
           <Section id="mcp">
             <p>Works with Cursor, Claude Code and any other MCP client. Use a wallet that holds only what the agent may spend.</p>
-            <Code label="Cursor: .cursor/mcp.json">{mcp()}</Code>
-            <Code label="Claude Code: .mcp.json">{mcp({ type: "stdio" })}</Code>
+            <Code label="Cursor: .cursor/mcp.json">{mcpConfig()}</Code>
+            <Code label="Claude Code: .mcp.json">{mcpConfig({ type: "stdio" })}</Code>
+            <Code label="The same client from TypeScript">{SDK}</Code>
             <p>The server refuses quotes above the per-call cap, spending above the daily cap, and the 9th identical call within 10 minutes.</p>
           </Section>
 
