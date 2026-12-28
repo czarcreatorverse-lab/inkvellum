@@ -45,11 +45,11 @@ export function TydroDesk({ apr }: { apr: number | null }) {
     <>
       <section aria-labelledby="live-title" className="frame pad grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
         <div>
-          <p className="tag"><span className="size-1.5 rounded-full bg-violet" aria-hidden="true" />Live on Ink · Audited Aave v3</p>
+          <p className="tag"><span className="size-2 rounded-full bg-violet" aria-hidden="true" />Live on Ink · Audited Aave v3</p>
           <h2 id="live-title" className="mt-4">Lend an agent your credit</h2>
           <p className="mt-3 max-w-[58ch] text-muted">Approve an agent to borrow USDC against your Tydro collateral, up to a limit you set. The agent gets the USDC, and <strong className="text-ink">you owe the debt</strong>.</p>
         </div>
-        <dl className="rounded-[10px] bg-violet p-5 text-white md:min-w-56"><dt className="text-sm">USDC borrow rate, variable</dt><dd className="mt-2 font-mono text-4xl tracking-tight tabular-nums">{rate === null ? "Unavailable" : `${(rate * 100).toFixed(2)}%`}</dd></dl>
+        <dl className="rounded-[22px] bg-violet p-5 text-white md:min-w-56"><dt className="text-sm">USDC borrow rate, variable</dt><dd className="mt-2 font-mono text-4xl tracking-tight tabular-nums">{rate === null ? "Unavailable" : `${(rate * 100).toFixed(2)}%`}</dd></dl>
       </section>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -77,7 +77,7 @@ interface Shared { agent?: Address; sponsor?: Address; isAgent: boolean; p?: Tyd
 const Rows = ({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) => (
   <dl>{rows.map(([k, v]) => <div key={k} className="flex items-baseline justify-between gap-4 border-b border-rule py-2.5"><dt className="text-muted">{k}</dt><dd className="text-right font-mono">{v}</dd></div>)}</dl>
 );
-const Warn = ({ children }: { children: ReactNode }) => <p className="mt-4 rounded-[10px] bg-violet-tint px-4 py-3 text-sm">{children}</p>;
+const Warn = ({ children }: { children: ReactNode }) => <p className="mt-4 rounded-[18px] bg-violet-tint px-4 py-3 text-sm">{children}</p>;
 
 function Delegate({ agent, isAgent, p, agentText, setAgentText }: Shared & { agentText: string; setAgentText: (v: string) => void }) {
   const { address } = useConnection();

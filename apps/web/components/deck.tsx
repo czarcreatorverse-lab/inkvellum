@@ -5,9 +5,9 @@ import { useState, type ReactNode } from "react";
 import type { Market } from "@/lib/data";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { money, VAULTS, CREDIT_POOL, VLM_TOKEN } from "@/lib/site";
-import { CodeText, useCopy } from "./code";
+import { useCopy } from "./code";
 import { DeckCards, EXAMPLE_APR } from "./deck-cards";
-import { Arrow, Pills, SectionHead, tabKeys, Tabs } from "./ui";
+import { Pills, Tabs } from "./ui";
 
 const DEMOS = ["$VLM 0% Spread", "Signed Receipts", "x402 Per-Call", "Tydro Yield", "Credit Lines"] as const;
 const X402_DEMO = 2;
@@ -16,36 +16,35 @@ export function Deck({ models, markets, minCharge, borrowApr }: { models: Catalo
   const [demo, setDemo] = useState(X402_DEMO);
   const panels = [<Vlm key="v" models={models} />, <Receipts key="r" />, <X402 key="x" />, <Tydro key="t" models={models} markets={markets} />, <Credit key="c" />];
   return (
-    <section aria-labelledby="rails" className="section">
-      <SectionHead id="rails" eyebrow="Rails" title="Three rails. Zero signup.">
-        <button type="button" className="button" onClick={() => { setDemo(X402_DEMO); document.getElementById("demo-0")?.scrollIntoView({ block: "start" }); }}>Start with x402<Arrow /></button>
-        <Link href="/integrations" className="button-ghost">Read /integrations</Link>
-      </SectionHead>
+    <section aria-labelledby="rails" className="mt-16 md:mt-24">
+      <div className="text-center">
+        <h2 id="rails" className="text-[clamp(2.25rem,5vw,3.5rem)]">Three rails. Zero signup.</h2>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <button type="button" className="button" onClick={() => { setDemo(X402_DEMO); document.getElementById("demo-0")?.scrollIntoView({ block: "start" }); }}>Start with x402</button>
+          <Link href="/integrations" className="button-ghost">Read /integrations</Link>
+        </div>
+      </div>
       <DeckCards spreadBps={models[0]?.pricing.default_spread_bps ?? DEFAULT_SPREAD_BPS} minCharge={minCharge} supplyApr={markets?.find((m) => m.symbol === "USDC")?.apr ?? null} borrowApr={borrowApr} />
-      <div className="mt-10 lg:mt-24"><Tabs id="demo" label="Try each one" items={DEMOS} value={demo} onChange={setDemo} /></div>
-      <div id="demo-panel" role="tabpanel" aria-labelledby={`demo-${demo}`} className="frame mt-6 overflow-hidden">{panels[demo]}</div>
+      <div className="mt-6 mb-3 lg:mt-10"><Tabs id="demo" label="Try each one" items={DEMOS} value={demo} onChange={setDemo} /></div>
+      <div id="demo-panel" role="tabpanel" aria-labelledby={`demo-${demo}`} className="frame pad min-h-72">{panels[demo]}</div>
     </section>
   );
 }
 
-/** One demo: controls on the left, its result on a dark sheet with a header bar on the right. */
-const Panel = ({ title, tag, note, children, side, bar }: { title: string; tag?: string; note: ReactNode; children: ReactNode; side: ReactNode; bar: ReactNode }) => (
-  <div className="grid md:min-h-[33rem] md:grid-cols-2">
-    <div className="pad min-w-0">
-      <div className="flex flex-wrap items-center gap-3"><h3 className="text-[1.75rem] leading-tight tracking-[-0.03em] md:text-[2rem]">{title}</h3>{tag && <span className="tag">{tag}</span>}</div>
-      <p className="mt-3 mb-7 max-w-[52ch] text-[0.9375rem] text-muted">{note}</p>
+const Panel = ({ title, tag, note, children, side }: { title: string; tag?: string; note: ReactNode; children: ReactNode; side: ReactNode }) => (
+  <div className="grid gap-8 md:grid-cols-2 md:gap-12">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-3"><h3 className="text-2xl">{title}</h3>{tag && <span className="tag">{tag}</span>}</div>
+      <p className="mt-2 mb-6 max-w-[52ch] text-muted">{note}</p>
       {children}
     </div>
-    <div className="on-dark flex min-w-0 flex-col bg-ink text-white md:border-l md:border-rule" aria-live="polite">
-      <div className="flex min-h-12 items-center justify-between gap-4 border-b border-rule-dark px-6 font-mono text-[0.8125rem]">{bar}</div>
-      {side}
-    </div>
+    <div className="min-w-0 self-center" aria-live="polite">{side}</div>
   </div>
 );
 const Big = ({ children, label }: { children: ReactNode; label: ReactNode }) => (
-  <div className="my-auto px-6 py-10 md:px-10"><p className="font-mono text-[clamp(2.5rem,6vw,4rem)] leading-none tracking-tight text-violet-soft tabular-nums">{children}</p><p className="mt-4 max-w-[46ch] text-white/72">{label}</p></div>
+  <div><p className="font-mono text-[clamp(2.5rem,6vw,4rem)] leading-none tracking-tight text-violet tabular-nums">{children}</p><p className="mt-3 text-muted">{label}</p></div>
 );
-const DARK = "overflow-auto p-6 font-mono text-[0.8125rem] leading-6 focus-visible:-outline-offset-4";
+const Dark = ({ children }: { children: string }) => <pre tabIndex={0} className="overflow-x-auto rounded-[22px] bg-ink p-5 font-mono text-[0.8125rem] leading-6 text-white">{children}</pre>;
 
 const r = SAMPLE_RECEIPT;
 const STEPS = [
@@ -59,21 +58,12 @@ const STEPS = [
 
 function X402() {
   const [step, setStep] = useState(0);
-  const { name, code } = STEPS[step]!;
-  const [first, ...rest] = code.split("\n");
+  const { name, text, code } = STEPS[step]!;
   return (
-    <Panel title="One call, three steps" note="Sample x402 quote & receipt on Ink #57073" bar={<><span>{name}</span><span className="text-xs text-white/60">HTTP/1.1 · Ink #57073</span></>}
-      side={<div id="step-panel" role="tabpanel" aria-label={name}><pre tabIndex={0} className={DARK}><code><span className="text-violet-soft">{first}</span>{"\n"}{rest.join("\n")}</code></pre></div>}>
-      <div role="tablist" aria-label="Payment steps" aria-orientation="vertical" className="border-t border-rule" onKeyDown={tabKeys("step", STEPS.length, step, setStep, true)}>
-        {STEPS.map((s, i) => (
-          <button key={s.name} id={`step-${i}`} type="button" role="tab" aria-selected={i === step} aria-controls="step-panel" aria-labelledby={`step-${i}-name`} aria-describedby={`step-${i}-text`} tabIndex={i === step ? 0 : -1} onClick={() => setStep(i)}
-            className="group grid w-full grid-cols-[2.5rem_minmax(0,1fr)] border-b border-rule py-4 text-left focus-visible:relative focus-visible:rounded-md">
-            <span aria-hidden="true" className={`font-mono text-[0.8125rem] leading-6 ${i === step ? "text-violet" : "text-faint"}`}>0{i + 1}</span>
-            <span><span id={`step-${i}-name`} className="font-semibold tracking-tight group-hover:text-violet">{s.name}</span><span id={`step-${i}-text`} className="mt-0.5 block max-w-[52ch] text-[0.9375rem] text-muted">{s.text}</span></span>
-          </button>
-        ))}
-      </div>
-      <button type="button" className="button mt-7" onClick={() => setStep((step + 1) % STEPS.length)}>{step === STEPS.length - 1 ? "Start again" : <>Next step<Arrow /></>}</button>
+    <Panel title="One call, three steps" note="Sample x402 quote & receipt on Ink #57073" side={<div id="step-panel" role="tabpanel" aria-label={name}><Dark>{code}</Dark></div>}>
+      <Tabs id="step" label="Payment steps" items={STEPS.map((s) => s.name)} value={step} onChange={setStep} />
+      <p className="mt-5 max-w-[46ch]">{text}</p>
+      <button type="button" className="button mt-5" onClick={() => setStep((step + 1) % STEPS.length)}>{step === STEPS.length - 1 ? "Start again" : "Next step"}</button>
     </Panel>
   );
 }
@@ -86,7 +76,7 @@ function Tydro({ models, markets }: { models: CatalogEntry[]; markets: Market[] 
   const daily = dailyCreditUsd(deposit, apr);
   const calls = model ? Math.floor(daily / callCostUsd(model.pricing.wholesale, model.pricing.default_spread_bps)) : 0;
   return (
-    <Panel bar={DEMOS[3]} title="Calls your interest would cover" tag={VAULTS.USDC ? undefined : "Post-audit"} note={VAULTS.USDC ? "Your deposit stays yours. Only the interest is spent." : "Deposits open after the vault has been independently audited. Your deposit would stay yours, and only the interest would be spent."}
+    <Panel title="Calls your interest would cover" tag={VAULTS.USDC ? undefined : "Post-audit"} note={VAULTS.USDC ? "Your deposit stays yours. Only the interest is spent." : "Deposits open after the vault has been independently audited. Your deposit would stay yours, and only the interest would be spent."}
       side={<Big label={<>{model?.name} calls a day from {money(daily, daily < 1 ? 4 : 2)} of interest. {market ? `Tydro pays ${(apr * 100).toFixed(2)}% on USDC right now.` : `Live Tydro rates are unavailable, so this uses an example ${(EXAMPLE_APR * 100).toFixed(2)}%.`} <Link href="/yield" className="link">See every model</Link></>}>{calls.toLocaleString("en-US")}</Big>}>
       <label htmlFor="deck-deposit" className="flex justify-between gap-4 text-sm font-semibold">Deposit <span className="font-mono">{money(deposit, 0)}</span></label>
       <input id="deck-deposit" type="range" className="range" min={500} max={50_000} step={500} value={deposit} aria-valuetext={money(deposit, 0)} onChange={(e) => setDeposit(Number(e.target.value))} />
@@ -101,7 +91,7 @@ function Credit() {
   const [term, setTerm] = useState(7);
   const fee = Number(creditFee(BigInt(amount) * 1_000_000n, term)) / 1e6;
   return (
-    <Panel bar={DEMOS[4]} title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata, once the Vellum pool is audited. Borrowing through Tydro delegation is live today at its variable rate."
+    <Panel title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata, once the Vellum pool is audited. Borrowing through Tydro delegation is live today at its variable rate."
       side={<Big label={<>Fee, due with the loan in {term} days. You repay {money(amount + fee, 4)}. <Link href="/credit" className="link">Borrow on Tydro today</Link></>}>{money(fee, 4)}</Big>}>
       <div className="grid gap-5">
         <Pills legend="Borrow" name="deck-amount" options={AMOUNTS} value={amount} onChange={setAmount} />
@@ -117,7 +107,7 @@ function Vlm({ models }: { models: CatalogEntry[] }) {
   const standard = (models[0]?.pricing.default_spread_bps ?? 0) / 10_000;
   const holder = (models[0]?.pricing.holder_spread_bps ?? 0) / 10_000;
   return (
-    <Panel bar={DEMOS[0]} title="What the spread costs" tag={VLM_TOKEN ? undefined : "Not live yet"} note={VLM_TOKEN ? "Wallets holding enough $VLM pay provider rates with nothing added." : "The holder rate starts once the $VLM token is live. Until then every wallet pays the standard rate."}
+    <Panel title="What the spread costs" tag={VLM_TOKEN ? undefined : "Not live yet"} note={VLM_TOKEN ? "Wallets holding enough $VLM pay provider rates with nothing added." : "The holder rate starts once the $VLM token is live. Until then every wallet pays the standard rate."}
       side={<Big label={`${VLM_TOKEN ? "Saved" : "Would be saved"} each month at the holder rate`}>{money(spend * (standard - holder))}</Big>}>
       <Pills legend="Model usage a month, at provider rates" name="deck-spend" options={SPENDS} value={spend} onChange={setSpend} />
       <dl className="mt-5 max-w-sm">
@@ -133,8 +123,8 @@ function Receipts() {
   const { copy, label } = useCopy();
   const json = JSON.stringify(r, null, 2);
   return (
-    <Panel bar={DEMOS[1]} title="Proof for every call" note="A receipt lists the model, tokens, price and payment, signed by the gateway. Change one digit and the check fails. This one is real." side={<pre tabIndex={0} className={`max-h-[30rem] ${DARK}`}><CodeText>{json}</CodeText></pre>}>
-      <div className="flex flex-wrap gap-2.5">
+    <Panel title="Proof for every call" note="A receipt lists the model, tokens, price and payment, signed by the gateway. Change one digit and the check fails. This one is real." side={<div className="max-h-72 overflow-y-auto rounded-[22px]"><Dark>{json}</Dark></div>}>
+      <div className="flex flex-wrap gap-2">
         <Link href="/verify?sample=1" className="button">Verify this receipt</Link>
         <button type="button" className="button-ghost" aria-live="polite" onClick={() => copy(json)}>{label}</button>
       </div>

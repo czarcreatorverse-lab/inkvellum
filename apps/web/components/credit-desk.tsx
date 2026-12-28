@@ -117,7 +117,7 @@ function LoanStatus({ credit }: { credit: AgentCredit }) {
       {credit.open_loans.map((loan) => {
         const qualifies = Date.parse(loan.qualifies_at);
         return (
-          <div key={loan.id} className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-[10px] bg-violet-tint p-4">
+          <div key={loan.id} className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-[18px] bg-violet-tint p-4">
             <p>
               Loan {loan.id}: <span className="font-mono">{money(Number(loan.owed_usd), 4)}</span> due {day(loan.due_at)}.{" "}
               <span className="text-muted">{Date.parse(loan.default_after) < Date.now() ? "It is past the grace period and can be settled from its backing at any time."

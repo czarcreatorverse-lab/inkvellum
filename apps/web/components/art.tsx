@@ -16,6 +16,7 @@ export function HeroArt() {
       <g transform="rotate(17 392 262)"><rect x="336" y="206" width="112" height="112" rx="28" fill="#fff" /><circle cx="392" cy="262" r="17" fill="#0a090f" /></g>
       <circle cx="172" cy="432" r="70" fill="#14121c" />
       <path d="M112 470c70-70 150 24 236 4 60-14 92-46 128-74" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
+      <circle cx="476" cy="400" r="19" fill="#a78bfa" className="origin-center motion-safe:animate-pulse-node [transform-box:fill-box]" />
       <circle cx="476" cy="400" r="19" fill="#fff" />
       <circle cx="541" cy="203" r="9" fill="#fff" /><circle cx="42" cy="427" r="6" fill="#a78bfa" />
     </svg>

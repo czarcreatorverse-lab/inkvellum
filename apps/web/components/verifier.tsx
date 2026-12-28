@@ -91,7 +91,7 @@ export function Verifier() {
         </div>
       </form>
       <div role="status" className="flex min-w-0 flex-col gap-3">
-        {state.error && <p className="rounded-[14px] bg-ink px-6 py-5 text-white">{state.error}</p>}
+        {state.error && <p className="rounded-[28px] bg-ink px-6 py-5 text-white">{state.error}</p>}
         {state.done && <Result {...state.done} />}
         {!state.done && <Blueprint />}
       </div>
@@ -113,7 +113,7 @@ function Blueprint() {
       <ol className="mt-4 flex grow flex-col">
         {CHECKS.map(([name, text], i) => (
           <li key={name} className="flex grow items-center gap-4 border-t border-rule py-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-violet font-mono text-violet" aria-hidden="true">{i + 1}</span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-violet font-mono text-violet" aria-hidden="true">{i + 1}</span>
             <div><h3 className="text-base">{name}</h3><p className="text-sm text-muted">{text}</p></div>
           </li>
         ))}
@@ -147,7 +147,7 @@ function Result({ receipt: r, result, payment }: Done) {
     <section className="frame pad" aria-label="Result">
       {/* Only a genuine signature earns the logo. */}
       {result.valid && <p className="mb-4 flex items-center gap-2 text-sm font-semibold"><VellumMark size={18} />Issued by Vellum Ink</p>}
-      {payment === "confirmed" && <p className="inline-flex items-center gap-2 rounded-md bg-violet px-4 py-2 font-bold text-white"><span aria-hidden="true">✓</span>VERIFIED ON INK</p>}
+      {payment === "confirmed" && <p className="inline-flex items-center gap-2 rounded-full bg-violet px-5 py-2.5 font-bold text-white"><span aria-hidden="true">✓</span>VERIFIED ON INK</p>}
       <h2 className={payment === "confirmed" ? "mt-4" : ""}>{result.valid ? "Signature is genuine" : "Do not trust this receipt"}</h2>
       <p className="mt-2 text-muted">{!result.valid ? `${result.reason}.` : payment ? PAYMENT_NOTE[payment] : "Looking up the payment on Ink…"}</p>
       <dl className="mt-6">

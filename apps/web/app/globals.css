@@ -4,116 +4,81 @@
   --color-bg: #f7f6fa;
   --color-surface: #ffffff;
   --color-ink: #0a090f;
-  --color-ink-2: #171522;
+  --color-ink-soft: #14121c;
   --color-muted: #5c5670;
-  --color-faint: #8a849c;
   --color-violet: #7132f5;
   --color-violet-soft: #a78bfa;
   --color-violet-tint: #f3eeff;
-  --color-rule: rgba(10, 9, 15, 0.1);
-  --color-rule-strong: rgba(10, 9, 15, 0.18);
-  --color-rule-dark: rgba(255, 255, 255, 0.1);
+  --color-rule: rgba(10, 9, 15, 0.12);
   --font-sans: var(--font-jakarta), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --animate-pulse-node: pulse-node 2.6s ease-out infinite;
+  @keyframes pulse-node { from { transform: scale(1); opacity: 0.7; } to { transform: scale(3.2); opacity: 0; } }
 }
 
 @layer base {
   html { color-scheme: light; scroll-padding-top: 1.5rem; }
-  body { background: var(--color-bg); color: var(--color-ink); overflow-x: clip; line-height: 1.55; }
+  body { background: var(--color-bg); color: var(--color-ink); overflow-x: clip; }
   h1, h2, h3 { font-weight: 700; text-wrap: balance; }
   h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); line-height: 1; letter-spacing: -0.04em; }
-  h2 { font-size: 2rem; line-height: 1.05; letter-spacing: -0.04em; }
-  h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; }
-  @media (min-width: 48rem) { h2 { font-size: 2.75rem; } }
+  h2 { font-size: clamp(1.75rem, 3.6vw, 2.5rem); line-height: 1.08; letter-spacing: -0.035em; }
+  h3 { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -0.02em; }
   p { text-wrap: pretty; }
   button:not(:disabled), summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-violet); outline-offset: 3px; }
   ::selection { background: var(--color-violet); color: white; }
 }
 
-/* Radii: 6px small controls, 8px buttons and inputs, 10px inner boxes, 14px panels, 4px tags. */
 @layer components {
-  .wrap { margin-inline: auto; width: 100%; max-width: 75rem; padding-inline: 1.5rem; }
-  .section { margin-top: 4.5rem; }
-  @media (min-width: 48rem) { .section { margin-top: 7rem; } }
-  .frame { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 14px; box-shadow: 0 1px 2px rgba(10, 9, 15, 0.04); }
-  .frame h2 { font-size: 1.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
-  .pad { padding: clamp(1.25rem, 3vw, 2.5rem); }
-  .field { width: 100%; min-height: 2.75rem; background: var(--color-surface); border: 1px solid var(--color-muted); border-radius: 8px; padding: 0.6rem 0.875rem; font-family: var(--font-mono); font-size: 1rem; }
-  .eyebrow { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
+  .wrap { margin-inline: auto; width: 100%; max-width: 75rem; padding-inline: clamp(0.75rem, 2.5vw, 1.5rem); }
+  .frame { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 28px; }
+  .pad { padding: clamp(1.25rem, 3vw, 2.25rem); }
+  .field { width: 100%; min-height: 2.875rem; background: var(--color-surface); border: 1px solid var(--color-muted); border-radius: 14px; padding: 0.65rem 0.95rem; font-family: var(--font-mono); font-size: 1rem; }
 
-  .button, .button-ghost { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; padding: 0 1.125rem; font-size: 0.9375rem; font-weight: 600; text-align: center; transition: background-color 150ms, border-color 150ms, color 150ms; }
-  .button { background: var(--color-ink); color: var(--color-surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(10, 9, 15, 0.12); }
+  .button, .button-ghost { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; border-radius: 999px; padding: 0 1.35rem; font-weight: 600; text-align: center; transition: background-color 150ms, color 150ms; }
+  .button { background: var(--color-ink); color: var(--color-surface); }
   .button:not(:disabled):hover { background: var(--color-violet); }
-  .button:disabled { background: transparent; border-color: var(--color-rule); color: var(--color-muted); box-shadow: none; cursor: not-allowed; }
-  .button-ghost { background: var(--color-surface); border-color: var(--color-rule-strong); color: var(--color-ink); }
-  .button-ghost:hover { background: var(--color-bg); border-color: var(--color-ink); }
-  .button-small { min-height: 2.25rem; border-radius: 6px; padding: 0 0.875rem; font-size: 0.875rem; }
+  .button:disabled { background: transparent; color: var(--color-muted); box-shadow: inset 0 0 0 1px var(--color-rule); cursor: not-allowed; }
+  .button-ghost { background: var(--color-surface); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
+  .button-ghost:hover { background: var(--color-violet-tint); }
 
-  .nav-link { display: flex; min-height: 2.75rem; align-items: center; border-radius: 6px; padding: 0 0.75rem; font-size: 0.90625rem; font-weight: 500; white-space: nowrap; transition: background-color 150ms; }
-  .nav-link:hover, .nav-link[aria-current="page"] { background: rgba(10, 9, 15, 0.04); }
-
-  /* Underline tabs on a hairline. Where they do not all fit, the row scrolls instead of wrapping. */
-  .tabs { display: flex; gap: 1.5rem; box-shadow: inset 0 -1px 0 var(--color-rule); overflow-x: auto; scrollbar-width: none; }
-  .tab { flex: none; min-height: 2.75rem; border-block: 2px solid transparent; font-size: 0.9375rem; font-weight: 500; color: var(--color-muted); white-space: nowrap; transition: color 150ms; }
-  .tab:hover { color: var(--color-ink); }
-  .tab[aria-selected="true"] { border-bottom-color: var(--color-violet); color: var(--color-ink); }
-  .tab:focus-visible { outline-offset: -2px; border-radius: 6px; }
-  @media (min-width: 64rem) { .tabs { overflow: visible; } .tab:focus-visible { outline-offset: 3px; } }
-  .tabs-code { align-self: stretch; box-shadow: none; overflow-x: auto; }
-  .tabs-code .tab { min-height: 3.25rem; font-family: var(--font-mono); font-size: 0.8125rem; color: rgb(255 255 255 / 0.65); }
-  .tabs-code .tab:hover { color: white; }
-  .tabs-code .tab[aria-selected="true"] { border-bottom-color: var(--color-violet-soft); color: white; }
-  .on-dark :focus-visible { outline-color: var(--color-violet-soft); }
-  .tabs-code .tab:focus-visible { outline-offset: -4px; }
-
-  /* A radio group as one compact control. */
-  .segments { display: inline-flex; max-width: 100%; flex-wrap: wrap; gap: 2px; border: 1px solid var(--color-rule); border-radius: 8px; background: var(--color-bg); padding: 3px; }
-  .segment { display: flex; min-height: 2.25rem; min-width: 2.25rem; align-items: center; justify-content: center; border-radius: 6px; padding: 0 0.75rem; font-size: 0.875rem; font-weight: 500; color: var(--color-muted); white-space: nowrap; transition: background-color 150ms, color 150ms; }
-  @media (max-width: 40rem) { .segment { padding-inline: 0.5rem; font-size: 0.8125rem; } }
-  .segment:hover { color: var(--color-ink); }
-  input:checked + .segment { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-rule); }
-  .segments-ink input:checked + .segment { background: var(--color-ink); color: var(--color-surface); box-shadow: none; }
-  input:focus-visible + .segment { outline: 2px solid var(--color-violet); outline-offset: 3px; }
-
-  .tag { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--color-rule); border-radius: 4px; background: var(--color-bg); color: var(--color-muted); padding: 0.125rem 0.4rem; font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 500; line-height: 1.5; white-space: nowrap; }
-  .tag-dark { border-color: rgb(255 255 255 / 0.18); background: rgb(255 255 255 / 0.05); color: rgb(255 255 255 / 0.85); }
+  /* One look for every pill control; the state comes from the element itself. */
+  .pill { display: inline-flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--color-rule); background: var(--color-surface); padding: 0 1.05rem; font-size: 0.9375rem; font-weight: 500; white-space: nowrap; transition: background-color 150ms, color 150ms, border-color 150ms; }
+  .pill:hover { border-color: var(--color-ink); }
+  .pill[aria-selected="true"], .pill[aria-current="page"], input:checked + .pill { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-surface); }
+  input:focus-visible + .pill { outline: 2px solid var(--color-violet); outline-offset: 3px; }
+  .on-dark .pill { background: transparent; border-color: rgb(255 255 255 / 0.28); color: white; }
+  .on-dark .pill:hover { border-color: white; }
+  .on-dark .pill[aria-selected="true"] { background: var(--color-surface); border-color: var(--color-surface); color: var(--color-ink); }
+  .tag { display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 999px; background: var(--color-violet-tint); color: var(--color-violet); padding: 0.25rem 0.75rem; font-size: 0.8125rem; font-weight: 600; }
 
   .range { width: 100%; height: 2.75rem; accent-color: var(--color-violet); }
   .link { text-decoration: underline; text-decoration-color: var(--color-violet); text-underline-offset: 4px; }
   .link:hover { color: var(--color-violet); }
-  .on-dark .link { text-decoration-color: var(--color-violet-soft); color: white; }
-  .on-dark .link:hover { color: var(--color-violet-soft); }
   .data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .data th { text-align: left; font-weight: 500; color: var(--color-muted); font-size: 0.875rem; }
   .data th, .data td { padding: 0.75rem 1rem 0.75rem 0; border-bottom: 1px solid var(--color-rule); vertical-align: baseline; }
   .data tbody tr:last-child > * { border-bottom: 0; }
   .data .num { text-align: right; font-family: var(--font-mono); font-size: 0.9375rem; white-space: nowrap; }
-  .data thead th, .data thead th.num { font-family: var(--font-mono); font-size: 0.71875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-faint); }
+  .data th.num { font-family: inherit; font-size: 0.875rem; }
   .data tr > :last-child { padding-right: 0; }
-  @media (max-width: 40rem) { .data-panel th, .data-panel td { padding-right: 0.625rem; } .data-panel td.num { font-size: 0.8125rem; } }
-  /* Full-bleed inside a panel, so the hairlines reach its edges. */
-  .data-panel tr > :first-child { padding-left: var(--gutter); }
-  .data-panel tr > :last-child { padding-right: var(--gutter); }
 
-  /* Five offers: a snap-scrolling rail of flat cards below 64rem, one ruled row above it. */
-  .deck { position: relative; display: flex; gap: 0.75rem; margin-inline: -1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: 1.5rem; scrollbar-width: none; }
-  .deck-slot { flex: 0 0 15rem; height: 20rem; scroll-snap-align: center; }
-  .deck-card { position: relative; display: flex; height: 100%; flex-direction: column; border: 1px solid var(--color-rule); border-radius: 14px; background: var(--color-surface); padding: 1.25rem; transition: background-color 150ms; }
-  .deck-card:hover { background: #fbfafd; }
-  .deck-card-live { border-color: var(--color-ink); background: var(--color-ink); color: white; }
-  .deck-card-live::before { content: ""; position: absolute; inset: -1px -1px auto; height: 2px; background: var(--color-violet); }
-  .deck-card-live:hover { background: var(--color-ink-2); }
-  .deck-card:focus-visible { z-index: 1; }
-  @media (max-width: 63.99rem) { .deck-card-live { overflow: hidden; } .deck-card-live::before { inset: 0 0 auto; } }
+  /* The deck: a snap-scrolling rail below 64rem, a fan above it. --slot runs -2 to 2, and 0 is the front card. */
+  .deck { position: relative; display: flex; gap: 0.75rem; margin-inline: calc(-1 * clamp(0.75rem, 2.5vw, 1.5rem)); margin-top: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; margin-bottom: -1.5rem; padding: 1.5rem 1.5rem 3.75rem; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent); }
+  .deck-slot { flex: 0 0 15rem; height: 18.75rem; scroll-snap-align: center; }
+  .deck-card { position: relative; display: flex; height: 100%; flex-direction: column; justify-content: space-between; border-width: 1px; border-radius: 24px; padding: 1.25rem; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 24px 48px -16px rgb(10 9 15 / 0.28); }
+  .deck-card:focus-visible { outline: 3px solid var(--color-violet-soft); outline-offset: 3px; }
   @media (min-width: 64rem) {
-    .deck { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; overflow: visible; border: 1px solid var(--color-rule); border-top: 0; border-radius: 0 0 14px 14px; background: var(--color-surface); box-shadow: 0 1px 2px rgba(10, 9, 15, 0.04); }
-    .deck-slot { height: 23rem; }
-    .deck-slot + .deck-slot { border-left: 1px solid var(--color-rule); }
-    .deck-card { border: 0; border-radius: 0; }
-    .deck-card-live::before { inset: 0 0 auto; }
-    .deck-slot:first-child .deck-card { border-bottom-left-radius: 13px; }
-    .deck-slot:last-child .deck-card { border-bottom-right-radius: 13px; }
+    .deck { --w: min(15rem, 19vw); --tilt: 3deg; display: block; height: 27rem; margin: 2.5rem 0 0; padding: 0; overflow: visible; mask-image: none; }
+    .deck-slot { position: absolute; left: 50%; top: 0.75rem; width: var(--w); height: 22rem; z-index: calc(5 - var(--away)); transform: translate(calc(-50% + var(--slot) * var(--w) * 0.95), calc(var(--away) * var(--away) * 0.9rem)) rotate(calc(var(--slot) * var(--tilt))); }
+    .deck-slot:hover, .deck-slot:focus-within { z-index: 30; }
   }
-  @media (min-width: 75rem) { .deck-card { padding: 1.5rem; } }
+  @media (min-width: 64rem) and (max-width: 74.99rem) { .deck-card { padding: 1rem; } }
+  @media (min-width: 75rem) { .deck { --tilt: 4deg; } .deck-card { padding: 1.5rem; } }
+  /* The card in front covers a sliver of each right-hand card, so their text starts further in. */
+  @media (min-width: 64rem) { .deck-slot:nth-child(n + 4) .deck-card { padding-left: calc(1rem + 0.9vw); } }
+  /* The slot keeps its place while the card lifts, so the pointer never falls off the edge and makes it flicker. */
+  @media (hover: hover) { .deck-slot:hover .deck-card { translate: 0 -1rem; scale: 1.03; } }
+  .deck-card:focus-visible { translate: 0 -1rem; scale: 1.03; }
+  @media (prefers-reduced-motion: no-preference) { .deck-card { transition: translate 300ms ease-out, scale 300ms ease-out; } }
 }
