@@ -1,0 +1,35 @@
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { expect, it } from "vitest";
+import { postgresDdl, postgresTables } from "../src/schema";
+import { Store } from "../src/store";
+
+it("runs the same store on Postgres", async () => {
+  const pg = new PGlite();
+  for (const s of postgresDdl) await pg.exec(s);
+  const store = new Store(drizzle(pg) as never, postgresTables as never, () => pg.close());
+  const p = { id: "a", payer: "0xA", asset: "0xB", amount: 5n };
+  expect([await store.reservePayment(p), await store.reservePayment(p)]).toEqual([true, false]);
+  expect(await store.pendingTotal("0xa", "0xb")).toBe(5n);
+  await store.markPayment("a", "unpaid");
+  expect(await store.hasRecentUnpaid("0xA")).toBe(true);
+  expect([await store.deposit("e", "0xA", 10n, "yield"), await store.deposit("e", "0xA", 10n, "yield")]).toEqual([true, false]);
+  expect([await store.takeCredit("0xA", 11n), await store.takeCredit("0xA", 4n)]).toEqual([false, true]);
+  await store.returnCredit("0xA", 1n);
+  expect(await store.creditBalance("0xa")).toBe(7n);
+  expect((await Promise.all([1, 2, 3].map(() => store.takeCredit("0xA", 3n)))).filter(Boolean)).toHaveLength(2);
+  await store.savePoolEvent({ id: "p", block: 1, type: "LineClosed" } as never);
+  await store.savePoolEvent({ id: "p", block: 1, type: "LineClosed" } as never);
+  expect(await store.poolEvents()).toHaveLength(1);
+  for (const id of ["1", "2"]) await store.saveIncoming({ id, payee: "0xA", payer: "0xC", time: 100 });
+  expect(await store.usage("0xA", 100_000)).toEqual({ paidCalls: 0, distinctPayers: 1 });
+  for (const nonce of ["0", "1"]) await store.saveSponsorRequest({ agent: "0xA", owner: "0xB", limitUnits: 5, nonce, signature: "0x" });
+  expect((await store.sponsorRequests(5)).map((r) => r.nonce)).toEqual(["1"]);
+  await store.setMeta("k", "1");
+  await store.setMeta("k", "2");
+  expect(await store.getMeta("k")).toBe("2");
+  await store.saveReceipt({ receipt_id: "r", payer: "0xA", tokens: { total: 3 } } as never, 7n);
+  expect((await store.getReceipt("r"))?.receipt_id).toBe("r");
+  expect(await store.stats()).toEqual({ calls: 1, tokens: 3, settled_usd: "0.000007", payers: 1 });
+  await store.close();
+}, 30_000);

@@ -1,0 +1,45 @@
+import "server-only";
+import {
+  DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse, type ProtocolStats,
+} from "@vellum-ink/config";
+import { createPublicClient, fallback, http, parseAbi } from "viem";
+import { GATEWAY_URL } from "./site";
+
+async function gateway<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(`${GATEWAY_URL}${path}`, { next: { revalidate: 30 }, signal: AbortSignal.timeout(4_000) });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+const snapshot = (): CatalogEntry[] => MODELS.map((m) => ({
+  id: m.id, object: "model", owned_by: "vellum-ink", name: m.name, tier: m.tier, available: true, context_length: m.contextLength, max_output_tokens: m.maxOutputTokens,
+  pricing: { unit: "usd_per_1m_tokens", wholesale: m.pricing, default_spread_bps: DEFAULT_SPREAD_BPS, holder_spread_bps: HOLDER_SPREAD_BPS },
+}));
+
+/** Falls back to the prices shipped with this build when the gateway is unreachable. */
+export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntry[] }> {
+  const res = await gateway<CatalogResponse>("/v1/models");
+  return res ? { live: true, models: res.data } : { live: false, models: snapshot() };
+}
+export const getStats = () => gateway<ProtocolStats>("/v1/stats");
+
+export interface Market { symbol: string; apr: number; roomUsd: number | null }
+
+/** Current Tydro supply rates, and how much more each market will accept. Null if Ink cannot be read. */
+export async function getMarkets(): Promise<Market[] | null> {
+  const client = createPublicClient({ chain: ink, batch: { multicall: true }, transport: fallback(ink.rpcUrls.default.http.map((u) => http(u, { timeout: 6_000, fetchOptions: { next: { revalidate: 60 } } as RequestInit }))) });
+  try {
+    return await Promise.all(PAYMENT_ASSETS.map(async (asset) => {
+      const reserve = await client.readContract({ address: TYDRO_POOL, abi: tydroPoolAbi, functionName: "getReserveData", args: [asset.address] });
+      const supplied = await client.readContract({ address: reserve.aTokenAddress, abi: parseAbi(["function totalSupply() view returns (uint256)"]), functionName: "totalSupply" });
+      const cap = Number((reserve.configuration.data >> 116n) & ((1n << 36n) - 1n)); // Aave v3: supply cap, whole tokens; 0 = none
+      return { symbol: asset.symbol, apr: rayToApr(reserve.currentLiquidityRate), roomUsd: cap === 0 ? null : Math.max(0, cap - Number(supplied) / 1e6) };
+    }));
+  } catch (e) {
+    console.warn("Tydro rates unavailable:", (e as Error).message);
+    return null;
+  }
+}

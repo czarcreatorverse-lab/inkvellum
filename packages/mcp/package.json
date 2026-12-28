@@ -1,0 +1,36 @@
+{
+  "name": "@vellum-ink/mcp",
+  "version": "0.1.0",
+  "description": "MCP server and SDK for Vellum Ink: pay-per-call AI inference on Ink, with spend limits built in.",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/czarcreatorverse-lab/vellum-ink.git", "directory": "packages/mcp" },
+  "keywords": ["mcp", "x402", "ink", "inference", "agents"],
+  "engines": { "node": ">=22" },
+  "bin": { "vellum-ink-mcp": "./dist/cli.js" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "README.md"],
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "register": "tsx --env-file-if-exists=../../.env scripts/register-directory.ts",
+    "prepublishOnly": "tsup"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@x402/core": "~2.35.0",
+    "@x402/evm": "~2.35.0",
+    "viem": "^2.58.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@vellum-ink/config": "workspace:*",
+    "tsup": "^8.5.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

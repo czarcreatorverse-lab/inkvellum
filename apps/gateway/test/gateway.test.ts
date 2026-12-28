@@ -1,0 +1,252 @@
+import { creditMessage, verifyReceipt, type InferenceReceipt } from "@vellum-ink/config";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
+import type { PaymentRequired } from "@x402/core/types";
+import { privateKeyToAccount } from "viem/accounts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toPricing } from "../src/catalog";
+import { answer, chat, PAY_TO, payer, setup, sign, sse, TX, VLM } from "./helpers";
+
+vi.spyOn(console, "warn").mockImplementation(() => {});
+
+let t: Awaited<ReturnType<typeof setup>>;
+beforeEach(async () => { t = await setup(); });
+const quoteFor = async (body: object = chat, headers = {}) => (await (await t.post(body, headers)).json()) as PaymentRequired;
+const paid = async (body: object = chat, opts = {}) => t.post(body, { "payment-signature": await sign(await quoteFor(body), opts) });
+const signerAddress = () => privateKeyToAccount(t.env.ROUTER_SIGNING_KEY).address;
+
+describe("quotes", () => {
+  it("returns a standard x402 v2 challenge", async () => {
+    const res = await t.post(chat);
+    expect(res.status).toBe(402);
+    const body = (await res.json()) as PaymentRequired;
+    expect(decodePaymentRequiredHeader(res.headers.get("payment-required")!)).toEqual(body);
+    expect(body).toMatchObject({ x402Version: 2, accepts: [{ scheme: "exact", network: "eip155:57073", payTo: PAY_TO, extra: { name: "USDC", version: "2" } }, { extra: { name: "USD₮0", version: "1" } }] });
+    expect(body.extensions?.vellum).toMatchObject({ spreadBps: 800 });
+    expect(t.upstream).not.toHaveBeenCalled();
+  });
+  it("gives holders the 0% spread and caches the balance", async () => {
+    const big = { ...chat, max_tokens: 50_000 };
+    const normal = Number((await quoteFor(big)).accepts[0]!.amount);
+    t.balances.vlm = 10_000n * 10n ** 18n;
+    const holder = Number((await quoteFor(big, { "x-payer-address": payer.address })).accepts[0]!.amount);
+    expect(normal / holder).toBeCloseTo(1.08, 3);
+    await quoteFor(big, { "x-payer-address": payer.address });
+    expect(t.client.readContract.mock.calls.filter(([a]) => a.address === VLM)).toHaveLength(1);
+  });
+  it("rejects bad requests before quoting", async () => {
+    expect((await t.post("{")).status).toBe(400);
+    expect((await t.post({ ...chat, model: "nope" })).status).toBe(404);
+    expect((await t.post({ ...chat, messages: [] })).status).toBe(400);
+    expect((await t.post({ ...chat, n: 3 })).status).toBe(400);
+  });
+});
+
+describe("paid calls", () => {
+  it.each([["USDC", 0], ["USD₮0", 1]])("verifies, answers, settles and signs a receipt (%s)", async (_n, asset) => {
+    const order: string[] = [];
+    t.facilitator.verify.mockImplementation(async () => (order.push("verify"), { isValid: true }));
+    t.upstream.mockImplementation(async () => (order.push("upstream"), answer()));
+    t.facilitator.settle.mockImplementation(async () => (order.push("settle"), { success: true, transaction: TX, network: "eip155:57073" }));
+    const res = await paid(chat, { asset });
+    expect(res.status).toBe(200);
+    expect(order).toEqual(["verify", "upstream", "settle"]);
+    expect(await res.json()).toMatchObject({ model: chat.model, choices: [{ message: { content: "hi" } }] });
+    expect(decodePaymentResponseHeader(res.headers.get("payment-response")!)).toMatchObject({ success: true, transaction: TX });
+    const receipt = JSON.parse(res.headers.get("x-inference-receipt")!) as InferenceReceipt;
+    expect(receipt).toMatchObject({ payer: payer.address, tx_hash: TX, tier: "fast", tokens: { prompt: 12, completion: 5, total: 17 }, failover_attempts: 0, usage_source: "upstream" });
+    expect((await verifyReceipt(receipt, signerAddress())).valid).toBe(true);
+    expect(Number(receipt.pricing.charged_usdc)).toBeGreaterThanOrEqual(Number(receipt.pricing.metered_usdc));
+
+    const lookup = await (await t.app.request(`/v1/receipts/${receipt.receipt_id}`)).json();
+    expect(lookup).toEqual({ receipt, verification: { signature_valid: true, signer: signerAddress(), settlement: "confirmed" } });
+    expect(await (await t.app.request("/v1/stats")).json()).toMatchObject({ calls: 1, tokens: 17, payers: 1 });
+  });
+  it("accepts the X-PAYMENT header name", async () => {
+    expect((await t.post(chat, { "x-payment": await sign(await quoteFor()) })).status).toBe(200);
+  });
+  it("does not forward unknown fields that could cost extra", async () => {
+    await paid({ ...chat, plugins: [{ id: "web" }] });
+    expect(JSON.parse(t.upstream.mock.calls[0]![1]!.body as string)).not.toHaveProperty("plugins");
+  });
+  it("marks usage as estimated when the provider omits it", async () => {
+    t.upstream.mockImplementation(async () => answer("hello there", null));
+    expect(JSON.parse((await paid()).headers.get("x-inference-receipt")!).usage_source).toBe("estimated");
+  });
+});
+
+describe("payment abuse", () => {
+  const refused = async (res: Response, status = 402) => { expect(res.status).toBe(status); expect(t.upstream).not.toHaveBeenCalled(); };
+  it("refuses underpayment", async () => refused(await paid(chat, { amount: "1" })));
+  it("refuses payment to another address", async () => refused(await paid(chat, { to: VLM })));
+  it("refuses an authorization that expires mid-call", async () => refused(await paid(chat, { seconds: 60 })));
+  it("refuses garbage", async () => refused(await t.post(chat, { "payment-signature": "!!" })));
+  it("refuses a forged signer", async () => {
+    const payload = JSON.parse(Buffer.from(await sign(await quoteFor()), "base64").toString());
+    payload.payload.authorization.from = VLM;
+    await refused(await t.post(chat, { "payment-signature": Buffer.from(JSON.stringify(payload)).toString("base64") }));
+  });
+  it("ignores a holder address the payer does not control", async () => {
+    t.client.readContract.mockImplementation(async (a) => ((a as { args?: string[] }).args?.[0] === PAY_TO ? 10n ** 30n : 0n));
+    const big = { ...chat, max_tokens: 50_000 };
+    const cheap = await quoteFor(big, { "x-payer-address": PAY_TO });
+    await refused(await t.post(big, { "payment-signature": await sign(cheap), "x-payer-address": PAY_TO }));
+  });
+  it("runs one call per payment, even when sent twice at once", async () => {
+    const header = { "payment-signature": await sign(await quoteFor()) };
+    const statuses = (await Promise.all([t.post(chat, header), t.post(chat, header)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect((await t.post(chat, header)).status).toBe(409);
+    expect(t.upstream).toHaveBeenCalledTimes(1);
+  });
+  it("refuses parallel calls that together exceed the balance", async () => {
+    const quote = await quoteFor();
+    t.balances.stable = BigInt(quote.accepts[0]!.amount);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    t.upstream.mockImplementation(async () => (await gate, answer()));
+    const first = t.post(chat, { "payment-signature": await sign(quote) });
+    await vi.waitFor(() => expect(t.upstream).toHaveBeenCalled());
+    expect((await t.post(chat, { "payment-signature": await sign(quote) })).status).toBe(402);
+    release();
+    expect((await first).status).toBe(200);
+  });
+  it("honours a facilitator rejection and lets the payment be retried", async () => {
+    const header = { "payment-signature": await sign(await quoteFor()) };
+    t.facilitator.verify.mockResolvedValueOnce({ isValid: false, invalidReason: "insufficient_funds" });
+    await refused(await t.post(chat, header));
+    expect((await t.post(chat, header)).status).toBe(200);
+  });
+});
+
+describe("failure never charges", () => {
+  it("fails over between keys and records it", async () => {
+    t.upstream.mockResolvedValueOnce(new Response("{}", { status: 429 }));
+    const res = await paid();
+    expect(JSON.parse(res.headers.get("x-inference-receipt")!).failover_attempts).toBe(1);
+  });
+  it.each([["HTTP 500", () => new Response("{}", { status: 500 })], ["an error inside a 200", () => Response.json({ error: { message: "x" } })], ["no choices", () => Response.json({ choices: [] })]])(
+    "returns 502 without settling on %s", async (_n, make) => {
+      t.upstream.mockImplementation(async () => make());
+      const header = { "payment-signature": await sign(await quoteFor()) };
+      expect((await t.post(chat, header)).status).toBe(502);
+      expect(t.facilitator.settle).not.toHaveBeenCalled();
+      t.upstream.mockImplementation(async () => answer());
+      expect((await t.post(chat, header)).status).toBe(200); // same signature still good
+    });
+  it("passes a provider's 400 through without failing over", async () => {
+    t.upstream.mockImplementation(async () => Response.json({ error: { message: "bad tool" } }, { status: 400 }));
+    expect((await paid()).status).toBe(400);
+    expect(t.upstream).toHaveBeenCalledTimes(1);
+    expect(t.facilitator.settle).not.toHaveBeenCalled();
+  });
+  it("withholds the answer if settlement fails", async () => {
+    t.facilitator.settle.mockResolvedValue({ success: false, transaction: "", network: "eip155:57073" });
+    const res = await paid();
+    expect(res.status).toBe(402);
+    expect(await res.text()).not.toContain('"hi"');
+  });
+  it("finds a transfer that landed after the facilitator timed out", async () => {
+    t.facilitator.settle.mockRejectedValue(new Error("timeout"));
+    t.client.getLogs.mockResolvedValue([{ transactionHash: TX }]);
+    expect(JSON.parse((await paid()).headers.get("x-inference-receipt")!).tx_hash).toBe(TX);
+  });
+  it("returns 503 when no facilitator answers", async () => {
+    t.facilitator.verify.mockRejectedValue(new Error("down"));
+    expect((await paid()).status).toBe(503);
+    expect(t.upstream).not.toHaveBeenCalled();
+  });
+});
+
+describe("streaming", () => {
+  const body = { ...chat, stream: true };
+  const delta = (content: string, finish_reason: string | null = null) => ({ choices: [{ index: 0, delta: { content }, finish_reason }] });
+  const usage = { choices: [], usage: { prompt_tokens: 9, completion_tokens: 2 } };
+
+  it("streams, then settles and appends the receipt", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("he"), delta("y", "stop"), usage, "[DONE]"));
+    const res = await paid(body);
+    const text = await res.text();
+    const receipt = JSON.parse(/^: x-inference-receipt (.+)$/m.exec(text)![1]!) as InferenceReceipt;
+    expect(receipt.receipt_id).toBe(res.headers.get("x-receipt-id"));
+    expect(receipt.tokens).toEqual({ prompt: 9, completion: 2, total: 11 });
+    expect((await verifyReceipt(receipt, signerAddress())).valid).toBe(true);
+    expect(text).not.toContain('"usage"'); // the caller did not ask for it
+    expect(text.trimEnd().endsWith("data: [DONE]")).toBe(true);
+  });
+  it.each([["a provider error", [delta("he"), { error: { message: "boom" } }]], ["a truncated stream", [delta("he")]]])("does not charge for %s", async (_n, events) => {
+    t.upstream.mockImplementation(async () => sse(...events));
+    expect(await (await paid(body)).text()).toContain("You were not charged");
+    expect(t.facilitator.settle).not.toHaveBeenCalled();
+  });
+  it("fails over when the first event is an error", async () => {
+    t.upstream.mockResolvedValueOnce(sse({ error: { message: "overloaded" } })).mockResolvedValueOnce(sse(delta("ok", "stop"), usage));
+    expect(await (await paid(body)).text()).toContain('"failover_attempts":1');
+  });
+  it("still settles if the reader hangs up", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("he"), delta("y", "stop"), usage));
+    await (await paid(body)).body!.cancel();
+    await vi.waitFor(() => expect(t.facilitator.settle).toHaveBeenCalledTimes(1));
+  });
+  it("pauses streaming for a wallet that did not pay", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
+    t.facilitator.settle.mockResolvedValueOnce({ success: false, transaction: "", network: "eip155:57073" });
+    await (await paid(body)).text();
+    expect((await paid(body)).status).toBe(403);
+    t.upstream.mockImplementation(async () => answer());
+    expect((await paid(chat)).status).toBe(200);
+  });
+});
+
+describe("prepaid balance", () => {
+  const raw = JSON.stringify(chat);
+  const auth = async (body = raw, issuedAt = Date.now(), nonce = "nonce-0001") =>
+    Buffer.from(JSON.stringify({ address: payer.address, issuedAt, nonce, signature: await payer.signMessage({ message: creditMessage(body, issuedAt, nonce) }) })).toString("base64");
+
+  it("spends only the metered cost, once", async () => {
+    await t.store.deposit("d", payer.address, 1_000_000n, "topup");
+    const header = { "x-credit-authorization": await auth() };
+    const res = await t.post(raw, header);
+    const receipt = JSON.parse(res.headers.get("x-inference-receipt")!) as InferenceReceipt;
+    expect(receipt).toMatchObject({ settlement: "credit", tx_hash: null });
+    expect(await t.store.creditBalance(payer.address)).toBe(1_000_000n - BigInt(Math.round(Number(receipt.pricing.charged_usdc) * 1e6)));
+    expect((await t.post(raw, header)).status).toBe(409);
+  });
+  it("refunds in full when the call fails", async () => {
+    await t.store.deposit("d", payer.address, 1_000_000n, "topup");
+    t.upstream.mockImplementation(async () => new Response("{}", { status: 500 }));
+    expect((await t.post(raw, { "x-credit-authorization": await auth() })).status).toBe(502);
+    expect(await t.store.creditBalance(payer.address)).toBe(1_000_000n);
+  });
+  it("needs a fresh signature over this exact body, and a balance", async () => {
+    expect((await t.post(raw, { "x-credit-authorization": await auth("other") })).status).toBe(401);
+    expect((await t.post(raw, { "x-credit-authorization": await auth(raw, Date.now() - 600_000) })).status).toBe(401);
+    expect((await t.post(raw, { "x-credit-authorization": await auth() })).status).toBe(402);
+  });
+  it("goes before x402, which takes over when the balance runs out", async () => {
+    const both = async (nonce: string) => ({ "x-credit-authorization": await auth(raw, Date.now(), nonce), "payment-signature": await sign(await quoteFor()) });
+    await t.store.deposit("d", payer.address, BigInt((await quoteFor()).accepts[0]!.amount), "topup");
+    expect(JSON.parse((await t.post(raw, await both("nonce-0001"))).headers.get("x-inference-receipt")!).settlement).toBe("credit");
+    expect(t.facilitator.settle).not.toHaveBeenCalled();
+    expect(JSON.parse((await t.post(raw, await both("nonce-0002"))).headers.get("x-inference-receipt")!).settlement).toBe("x402");
+    expect(t.facilitator.settle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("discovery and pricing", () => {
+  it("lists three tiers and service metadata", async () => {
+    const models = (await (await t.app.request("/v1/models")).json()) as { data: { tier: string; available: boolean }[] };
+    expect(new Set(models.data.map((m) => m.tier))).toEqual(new Set(["frontier", "fast", "private"]));
+    expect(models.data.find((m) => m.tier === "private")!.available).toBe(false);
+    expect(await (await t.app.request("/.well-known/x402.json")).json()).toMatchObject({ payTo: PAY_TO, receiptSigner: signerAddress() });
+    expect(await (await t.app.request("/health")).json()).toMatchObject({ status: "ok", payments: "enabled" });
+  });
+  it("reads provider overrides at their highest rate", () => {
+    expect(toPricing({ prompt: 1.5e-7, completion: 6e-7, overrides: [{ prompt: 3e-7, completion: 1.2e-6 }, { min_prompt_tokens: 100, prompt: 5e-7, completion: 2e-6 }] }))
+      .toEqual({ input: 0.3, output: 1.2, longContext: { minPromptTokens: 100, input: 0.5, output: 2 } });
+  });
+  it("refuses payments when unconfigured, and will not start that way in production", async () => {
+    t = await setup({ PAY_TO_ADDRESS: "" });
+    expect((await paid()).status).toBe(503);
+    await expect(setup({ PAY_TO_ADDRESS: "", NODE_ENV: "production" })).rejects.toThrow(/PAY_TO_ADDRESS/);
+  });
+});

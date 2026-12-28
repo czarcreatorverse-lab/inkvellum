@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f2f1ea;
+  --color-sheet: #faf9f4;
+  --color-ink: #1a1822;
+  --color-wash: #5d5a66;
+  --color-rule: #d5d3c8;
+  --color-violet: #7132f5;
+  --font-display: var(--font-garamond), Georgia, serif;
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  html { color-scheme: light; scroll-padding-top: 5rem; }
+  body { background: var(--color-paper); color: var(--color-ink); }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 500; text-wrap: balance; }
+  h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); line-height: 1; letter-spacing: -0.025em; }
+  h2 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.1; letter-spacing: -0.015em; }
+  h3 { font-size: 1.375rem; line-height: 1.25; }
+  p { text-wrap: pretty; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-violet); outline-offset: 3px; }
+  ::selection { background: var(--color-violet); color: white; }
+}
+
+@layer components {
+  .wrap { margin-inline: auto; width: 100%; max-width: 68rem; padding-inline: 1.25rem; }
+  .sheet { background: var(--color-sheet); border: 1px solid var(--color-rule); }
+  .field { width: 100%; background: var(--color-sheet); border: 1px solid var(--color-wash); padding: 0.7rem 0.85rem; font-family: var(--font-mono); font-size: 1rem; }
+  .button { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; background: var(--color-ink); color: var(--color-sheet); padding: 0 1.25rem; font-weight: 500; }
+  .button:disabled { background: transparent; color: var(--color-wash); border: 1px solid var(--color-rule); cursor: not-allowed; }
+  .link { text-decoration: underline; text-decoration-color: var(--color-violet); text-underline-offset: 4px; }
+  .data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .data th { text-align: left; font-weight: 500; color: var(--color-wash); font-size: 0.875rem; }
+  .data th, .data td { padding: 0.65rem 1rem 0.65rem 0; border-bottom: 1px solid var(--color-rule); vertical-align: baseline; }
+  .data .num { text-align: right; font-family: var(--font-mono); font-size: 0.9375rem; white-space: nowrap; }
+  .data th.num { font-family: inherit; font-size: 0.875rem; }
+  .data tr > :last-child { padding-right: 0; }
+}
