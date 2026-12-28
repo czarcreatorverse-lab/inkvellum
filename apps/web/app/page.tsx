@@ -7,7 +7,7 @@ import { GATEWAY_URL } from "@/lib/site";
 export const revalidate = 30;
 
 const SDK = `import { clientFromEnv } from "@vellum-ink/mcp";
-const vellum = clientFromEnv(); // reads AGENT_PRIVATE_KEY
+const vellum = clientFromEnv(); // reads AGENT_PRIVATE_KEY and VELLUM_GATEWAY_URL=${GATEWAY_URL}
 const { response, receipt } = await vellum.chat({ model: "deepseek-v4.1-flash", messages: [{ role: "user", content: "Hello" }] });`;
 
 const CURL = `curl -i ${GATEWAY_URL}/v1/chat/completions \\

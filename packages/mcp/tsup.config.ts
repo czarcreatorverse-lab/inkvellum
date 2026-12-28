@@ -7,5 +7,6 @@ export default defineConfig({
   target: "node22",
   clean: true,
   noExternal: ["@vellum-ink/config"],
-  dts: { entry: "src/index.ts", resolve: ["@vellum-ink/config"] },
+  // The path mapping makes its types part of the bundle too; otherwise they point at a package nobody can install.
+  dts: { entry: "src/index.ts", compilerOptions: { paths: { "@vellum-ink/config": ["../config/src/index.ts"] } } },
 });
