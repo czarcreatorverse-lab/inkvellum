@@ -61,8 +61,20 @@ export function createServer(client: VellumClient, version: string): McpServer {
     inputSchema: { amount_usd: amount }, annotations: spends,
   }, ({ amount_usd }) => reply(() => client.topUp(parseUnits(amount_usd, 6))));
 
-  server.registerTool("check_credit_line", { description: "Show the agent's credit line, open loans, due dates, prepaid balance and progress to a higher limit.", annotations: free }, () =>
-    reply(async () => { const { score, history: _history, ...rest } = await client.creditStatus(); return { ...rest, score: score.total }; }));
+  server.registerTool("check_credit_line", {
+    description: "Show what the agent can borrow: its sponsor's Tydro delegation (allowance, health factor, borrow rate) and, once deployed, its Vellum pool line with open loans and due dates. Also the prepaid balance and credit score.",
+    annotations: free,
+  }, () => reply(async () => {
+    const [tydro, gateway] = await Promise.all([client.tydroStatus(), client.creditStatus()]);
+    const { score, usdcBorrowApr, tydro_loans } = gateway;
+    return {
+      ...(tydro ? { tydro } : { tydro: "No sponsor set. Set TYDRO_DELEGATOR_ADDRESS to a wallet that approved this agent on Tydro." }), usdc_borrow_apr: usdcBorrowApr, tydro_loans,
+      vellum_pool: gateway.mode === "vellum-pool"
+        ? { pool: gateway.pool, line: gateway.line, available_credit_usd: gateway.available_credit_usd, open_loans: gateway.open_loans, next_due_at: gateway.next_due_at, progress: gateway.progress }
+        : "Not live yet: it opens after its audit.",
+      inference_balance_usd: gateway.inference_balance_usd, score: score.total,
+    };
+  }));
 
   server.registerTool("get_credit_score", {
     description: "Get an agent's Vellum Credit Score (0-1000) with the reason for every point. Defaults to this agent.",
@@ -70,14 +82,14 @@ export function createServer(client: VellumClient, version: string): McpServer {
   }, ({ address }) => reply(async () => { const c = await client.creditStatus(address); return { agent: c.agent, ...c.score }; }));
 
   server.registerTool("borrow_for_inference", {
-    description: "Borrow USDC against the agent's credit line. It becomes prepaid inference credit, not cash. This creates a real debt: the fee is 1% per 30 days, owed in full even if repaid early, and missing the due date by more than 3 days forfeits the backing. Needs a little ETH on Ink.",
-    inputSchema: { amount_usd: amount, term_days: z.union([z.literal(7), z.literal(14), z.literal(30)]).describe("Days until repayment is due") }, annotations: spends,
+    description: "Borrow USDC to pay for inference. This creates a real debt. On the Tydro rail the USDC arrives in the agent's wallet, the sponsor owes it at a variable rate, and the sponsor's allowance is used up: repaying does not refill it. On the Vellum pool rail it becomes prepaid credit, not cash, with a fee of 1% per 30 days owed in full, and being more than 3 days late forfeits the backing. Needs a little ETH on Ink.",
+    inputSchema: { amount_usd: amount, term_days: z.union([z.literal(7), z.literal(14), z.literal(30)]).optional().describe("Vellum pool only: days until repayment is due. Defaults to 7") }, annotations: spends,
   }, ({ amount_usd, term_days }) => reply(async () => withLink(await client.borrow(parseUnits(amount_usd, 6), term_days))));
 
   server.registerTool("repay_loan", {
-    description: "Repay one of the agent's own loans in full from its wallet, in USDC. Repays the oldest if no loan_id is given. A loan counts toward a higher limit only if it was held at least 7 days.",
-    inputSchema: { loan_id: z.number().int().positive().optional() }, annotations: spends,
-  }, ({ loan_id }) => reply(async () => withLink(await client.repay(loan_id))));
+    description: "Repay in USDC from the agent's wallet. On the Tydro rail this pays down the sponsor's debt, by amount_usd or else by what this agent borrowed and has not repaid. On the Vellum pool rail it repays one of the agent's own loans whole, the oldest unless loan_id is given. A loan counts most toward the credit score if it was held at least 7 days.",
+    inputSchema: { amount_usd: amount.optional().describe("Tydro only"), loan_id: z.number().int().positive().optional().describe("Vellum pool only") }, annotations: spends,
+  }, ({ amount_usd, loan_id }) => reply(async () => withLink(await client.repay({ loanId: loan_id, amount: amount_usd === undefined ? undefined : parseUnits(amount_usd, 6) }))));
 
   server.registerTool("upgrade_credit_line", { description: "Raise a $5 starter line to $25 once the agent qualifies.", annotations: spends }, () => reply(async () => withLink(await client.upgradeCreditLine())));
 

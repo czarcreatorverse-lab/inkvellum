@@ -59,4 +59,20 @@ describe("credit score", () => {
     expect(s.total).toBe(900); // all but vouching
     expect(computeScore(A, [...events].reverse(), { paidCalls: 9_999, distinctPayers: 9_999 }, T0 + 400 * DAY)).toEqual(s);
   });
+  it("counts delegated Tydro loans the borrower repaid, oldest first", () => {
+    const borrow = (usd: number, day: number, delegator = SPONSOR) => ev({ type: "TydroBorrow", agent: A, delegator, amount: `${usd}000000`, time: T0 + day * DAY });
+    const repay = (usd: number, day: number, delegator = SPONSOR) => ev({ type: "TydroRepay", agent: A, delegator, amount: `${usd}000000`, time: T0 + day * DAY });
+    const events = [borrow(100, 0), borrow(50, 1), repay(60, 5), repay(41, 8)];
+    expect(replay(events).tydro.map((l) => [l.owed, l.closedAt !== null, l.qualified])).toEqual([[0n, true, true], [49_000_000n, false, false]]);
+    expect(points(events, 9)).toMatchObject({ capital_at_risk: 60, qualified_loans: 20, sponsor_backing: 0, clean_streak: 10 });
+    expect(points(events, 9, SPONSOR)).toMatchObject({ vouching: 20, capital_at_risk: 0 });
+    expect(points([borrow(100, 0), repay(100, 9, OWNER)], 9)).toMatchObject({ capital_at_risk: 0, qualified_loans: 0 });
+  });
+  it("gives almost nothing for borrowing on Tydro and repaying at once", () => {
+    const events: PoolEvent[] = [];
+    for (let i = 0; i < 30; i++) events.push(ev({ type: "TydroBorrow", agent: A, delegator: SPONSOR, amount: "500000000", time: T0 }), ev({ type: "TydroRepay", agent: A, delegator: SPONSOR, amount: "500000000", time: T0 }));
+    events.push(ev({ type: "TydroBorrow", agent: A, delegator: SPONSOR, amount: "10", time: T0 }), ev({ type: "TydroRepay", agent: A, delegator: SPONSOR, amount: "10", time: T0 + 9 * DAY }));
+    expect(computeScore(A, events, quiet, T0).total).toBe(20);
+    expect(points(events, 0, SPONSOR)).toMatchObject({ vouching: 0 });
+  });
 });

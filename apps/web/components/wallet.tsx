@@ -1,7 +1,7 @@
 "use client";
 import { erc20Abi, explorerTx, ink } from "@vellum-ink/config";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { http, type Address, type Hex } from "viem";
 import { createConfig, injected, useConnect, useConnection, useConnectors, usePublicClient, useSwitchChain, useWriteContract, WagmiProvider } from "wagmi";
 
@@ -23,9 +23,11 @@ export function useSteps() {
   const queries = useQueryClient();
   const [status, setStatus] = useState<{ text: string; tx?: Hex } | null>(null);
   const [busy, setBusy] = useState(false);
+  const running = useRef(false); // set at once, unlike state, so a double click cannot borrow twice
 
   async function run(done: string, steps: (write: Write, approve: (token: Address, spender: Address, amount: bigint) => Promise<void>) => Promise<unknown>) {
-    if (!address || !client) return;
+    if (!address || !client || running.current) return;
+    running.current = true;
     setBusy(true);
     setStatus(null);
     let last: Hex | undefined;
@@ -51,6 +53,7 @@ export function useSteps() {
     } catch (e) {
       setStatus({ text: reasonFor(e) });
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -62,11 +65,13 @@ const REASONS: Record<string, string> = {
   LineExists: "This agent already has a line. Close it first.", NoLine: "This agent has no line of that kind.", LineIsStopped: "This line has been stopped.",
   BondLocked: "The bond can be taken back 4 days after the line opened.", LoansOpen: "Repay the open loans first.", OverLimit: "That is more than the line has left.",
   OverdueLoan: "Repay the overdue loan first.", NotQualified: "This agent does not qualify yet.", NotEnoughLiquidity: "The pool has no USDC free to lend right now.",
+  InsufficientBorrowAllowance: "The sponsor’s allowance for this agent is too small.", CollateralCannotCoverNewBorrow: "The sponsor’s collateral cannot cover this.", CollateralBalanceIsZero: "The sponsor has no collateral on Tydro.",
+  HealthFactorLowerThanLiquidationThreshold: "The sponsor’s position on Tydro is too weak for this.", BorrowCapExceeded: "Tydro has reached its limit for USDC borrowing.", NoDebtOfSelectedType: "There is no USDC debt to repay.",
   NotEnoughReserve: "The treasury reserve cannot back another raise right now.", NotEnoughStake: "Not enough free sponsor stake.", BadSignature: "That request is no longer valid.",
 };
 function reasonFor(e: unknown): string {
   const { shortMessage, message } = e as { shortMessage?: string; message?: string };
-  for (const [name, text] of Object.entries(REASONS)) if (message?.includes(`${name}()`)) return text;
+  for (const [name, text] of Object.entries(REASONS)) if (message?.includes(`${name}(`)) return text;
   return shortMessage ?? message ?? "That did not go through";
 }
 

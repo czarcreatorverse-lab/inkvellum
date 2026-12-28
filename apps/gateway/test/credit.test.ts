@@ -141,9 +141,9 @@ describe("credit endpoints", () => {
     chain.enrolledAt = 0n;
     expect((await send(100_000_000n)).status).toBe(400);
   });
-  it("answers 503 until a pool is deployed", async () => {
+  it("takes sponsor requests only once a pool is deployed", async () => {
     t = await setup();
-    expect((await t.app.request("/v1/credit/pool")).status).toBe(503);
+    expect((await t.app.request("/v1/credit/requests", { method: "POST", body: "{}" })).status).toBe(503);
     expect((await t.app.request(`/v1/credits/${agent}`)).status).toBe(200);
   });
 });

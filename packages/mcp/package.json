@@ -1,6 +1,6 @@
 {
   "name": "@vellum-ink/mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server and SDK for Vellum Ink: pay-per-call AI inference on Ink, with spend limits built in.",
   "license": "MIT",
   "type": "module",
@@ -15,6 +15,7 @@
     "build": "tsup",
     "typecheck": "tsc",
     "test": "vitest run",
+    "check:tydro": "tsx scripts/check-tydro.ts",
     "register": "tsx --env-file-if-exists=../../.env scripts/register-directory.ts",
     "prepublishOnly": "tsup"
   },

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { USDT0 } from "@vellum-ink/config";
+import { USDT0, type TydroPosition } from "@vellum-ink/config";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // The real gateway, with only the chain, facilitator and provider faked.
@@ -12,7 +12,9 @@ import { VellumClient, type ClientOptions } from "../src/client";
 import type { CreditLine } from "../src/credit";
 import { clientFromEnv } from "../src/env";
 import { Guardrails } from "../src/guardrails";
+import { NotSentError } from "../src/onchain";
 import { createServer } from "../src/server";
+import type { TydroLine } from "../src/tydro";
 
 let t: Awaited<ReturnType<typeof setup>>;
 let file: string;
@@ -178,6 +180,101 @@ describe("auto-borrow", () => {
   });
 });
 
+describe("Tydro rail", () => {
+  const key = generatePrivateKey();
+  const SPONSOR = "0x3333333333333333333333333333333333333333" as const;
+  type State = Partial<{ wallet: bigint; allowance: bigint; health: number; collateral: bigint; debt: bigint; fails: Error }>;
+  /** A sponsor with $1,000 of collateral. Draws land in the wallet at once, as real ones do once confirmed. */
+  function fakeTydro(over: State = {}) {
+    const s = { wallet: 0n, allowance: 25_000_000n, collateral: 1_000n, debt: 0n, ...over };
+    return {
+      delegator: SPONSOR,
+      walletBalance: vi.fn(async () => s.wallet),
+      position: vi.fn(async (): Promise<TydroPosition> => ({
+        delegator: SPONSOR, agent: SPONSOR, allowance: s.allowance, collateral: s.collateral * 10n ** 8n, debt: s.debt * 10n ** 8n, availableBorrows: (s.collateral * 85n * 10n ** 6n) - s.debt * 10n ** 8n,
+        liquidationThreshold: 8_800n, usdcDebt: s.debt * 1_000_000n + 25_000_000n - s.allowance, healthFactor: null, borrowApr: 0.063,
+      })),
+      borrow: vi.fn(async (amount: bigint) => { if (s.fails) throw s.fails; s.wallet += amount; s.allowance -= amount; return { tx: "0x01" as const }; }),
+      repay: vi.fn(async (amount: bigint) => { s.wallet -= amount; return { tx: "0x02" as const, paid: amount }; }),
+    } satisfies TydroLine;
+  }
+  const borrower = (tydro: ReturnType<typeof fakeTydro>, guardrails = rails(), extra: Partial<ClientOptions> = {}) =>
+    make(guardrails, { privateKey: key, tydro, autoBorrow: { chunk: 5_000_000n, termDays: 7 }, ...extra });
+
+  it("draws real USDC once and pays the call from the wallet", async () => {
+    const line = fakeTydro();
+    const guardrails = rails();
+    const client = borrower(line, guardrails);
+    const answers = await Promise.all([client.chat(ask("a")), client.chat(ask("b"))]);
+    expect(answers.map((a) => a.receipt.settlement)).toEqual(["x402", "x402"]);
+    expect(line.borrow).toHaveBeenCalledTimes(1);
+    expect(line.borrow).toHaveBeenCalledWith(5_000_000n);
+    expect(guardrails.tydroDebt(SPONSOR)).toBe(5_000_000n);
+  });
+  it.each<[string, State, () => Guardrails, RegExp]>([
+    ["the allowance is too small", { allowance: 4_999_999n }, () => rails(), /allowance/],
+    ["the collateral cannot support it", { collateral: 5n }, () => rails(), /collateral/],
+    ["the sponsor would end up under 1.5", { collateral: 100n, debt: 55n }, () => rails(), /health factor at 1\.47/],
+    ["it would pass MAX_USD_PER_DAY", {}, () => rails(1_000_000n, 1_000n), /MAX_USD_PER_DAY/],
+    ["the call is over MAX_USD_PER_CALL", {}, () => rails(1n), /MAX_USD_PER_CALL/],
+  ])("refuses when %s", async (_n, state, guardrails, message) => {
+    const line = fakeTydro(state);
+    await expect(borrower(line, guardrails()).chat(ask())).rejects.toThrow(message);
+    expect(line.borrow).not.toHaveBeenCalled();
+  });
+  it("never borrows inside a runaway loop, or unless switched on", async () => {
+    const line = fakeTydro();
+    const guardrails = rails();
+    for (let i = 0; i < 8; i++) guardrails.checkLoop(ask());
+    await expect(borrower(line, guardrails).chat(ask())).rejects.toThrow(/Loop-breaker/);
+    await borrower(line, rails(), { autoBorrow: undefined }).chat(ask("other"));
+    expect(line.borrow).not.toHaveBeenCalled();
+  });
+  it("shares the daily limit between borrowing and spending, and draws less when little is left", async () => {
+    const line = fakeTydro();
+    const guardrails = rails();
+    guardrails.book("earlier", 3_000_000n, "wallet", "x");
+    const client = borrower(line, guardrails);
+    await expect(client.borrow(2_000_001n)).rejects.toThrow(/MAX_USD_PER_DAY/);
+    await client.chat(ask());
+    expect(line.borrow).toHaveBeenCalledWith(2_000_000n);
+  });
+  it("remembers the debt across restarts, and lowers it as it is repaid", async () => {
+    const line = fakeTydro();
+    await borrower(line, rails(1_000_000n, 50_000_000n)).borrow(4_000_000n);
+    const client = borrower(line, rails(1_000_000n, 50_000_000n));
+    await expect(client.borrow(2_000_000n)).rejects.toThrow(/MAX_BORROW_USD/);
+    expect(await client.repay({ amount: 3_000_000n })).toMatchObject({ rail: "tydro", paid_usd: "3.000000", principal_left_usd: "1.000000" });
+    expect(await client.repay()).toMatchObject({ paid_usd: "1.000000", principal_left_usd: "0.000000" });
+    await expect(client.repay()).rejects.toThrow(/No unpaid Tydro borrowing/);
+  });
+  it("forgets a draw that was never sent, but keeps one whose fate is unclear", async () => {
+    const guardrails = rails();
+    await expect(borrower(fakeTydro({ fails: new NotSentError("no gas") }), guardrails).borrow(5_000_000n)).rejects.toThrow("no gas");
+    expect([guardrails.tydroDebt(SPONSOR), guardrails.borrowLeft()]).toEqual([0n, 5_000_000n]);
+    await expect(borrower(fakeTydro({ fails: new Error("timed out") }), guardrails).borrow(5_000_000n)).rejects.toThrow("timed out");
+    expect([guardrails.tydroDebt(SPONSOR), guardrails.borrowLeft()]).toEqual([5_000_000n, 0n]);
+  });
+  it("on auto, falls back to the Vellum pool only when Tydro sent nothing", async () => {
+    const pool = () => ({ walletBalance: vi.fn(async () => 0n), position: vi.fn(async () => ({ available: 25_000_000n, outstanding: 0n })), borrow: vi.fn(async () => ({ loanId: 1, tx: "0x03" as const, dueAt: "" })), repay: vi.fn(), upgrade: vi.fn() });
+    const credit = pool();
+    expect(await borrower(fakeTydro({ allowance: 0n }), rails(), { credit, rail: "auto" }).borrow(5_000_000n)).toMatchObject({ rail: "vellum-pool" });
+    const unused = pool();
+    file += "2";
+    await expect(borrower(fakeTydro({ fails: new Error("timed out") }), rails(), { credit: unused, rail: "auto" }).borrow(5_000_000n)).rejects.toThrow("timed out");
+    expect(unused.borrow).not.toHaveBeenCalled();
+  });
+  it("picks the rail from its settings, and refuses ones that cannot work", () => {
+    const base = { AGENT_PRIVATE_KEY: key, TYDRO_DELEGATOR_ADDRESS: SPONSOR };
+    expect(() => clientFromEnv({ ...base, VELLUM_AUTO_BORROW: "true" })).not.toThrow();
+    expect(() => clientFromEnv({ ...base, TYDRO_DELEGATOR_ADDRESS: privateKeyToAccount(key).address })).toThrow(/sponsor's wallet/);
+    expect(() => clientFromEnv({ ...base, CREDIT_RAIL: "aave" })).toThrow(/CREDIT_RAIL/);
+    expect(() => clientFromEnv({ CREDIT_RAIL: "tydro" })).toThrow(/TYDRO_DELEGATOR_ADDRESS/);
+    expect(() => clientFromEnv({ ...base, CREDIT_RAIL: "vellum-pool" })).toThrow(/VELLUM_CREDIT_POOL_ADDRESS/);
+    expect(() => clientFromEnv({ ...base, VELLUM_AUTO_BORROW: "true", VELLUM_PAY_WITH: "USDT0" })).toThrow(/VELLUM_PAY_WITH=USDC/);
+  });
+});
+
 it("serves its tools over MCP", async () => {
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
@@ -189,6 +286,7 @@ it("serves its tools over MCP", async () => {
   expect(JSON.parse(await text("list_models")).length).toBeGreaterThan(5);
   expect(JSON.parse(await text("chat_completion", ask()))).toMatchObject({ message: { content: "hi" }, receipt_valid: true });
   expect(JSON.parse(await text("check_spend_limits"))).toHaveProperty("remaining_usd");
-  expect(await text("borrow_for_inference", { amount_usd: "5", term_days: 7 })).toMatch(/VELLUM_CREDIT_POOL_ADDRESS/);
+  expect(await text("borrow_for_inference", { amount_usd: "5", term_days: 7 })).toMatch(/TYDRO_DELEGATOR_ADDRESS/);
+  expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ vellum_pool: expect.stringMatching(/Not live yet/), score: 1 });
   await client.close();
 });

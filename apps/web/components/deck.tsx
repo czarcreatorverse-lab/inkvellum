@@ -133,8 +133,8 @@ function Credit() {
   const [term, setTerm] = useState(7);
   const fee = Number(creditFee(BigInt(amount) * 1_000_000n, term)) / 1e6;
   return (
-    <Panel title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata. Every loan is fully backed by a bond, a sponsor or Tydro collateral."
-      side={<Big label={<>Fee, due with the loan in {term} days. You repay {money(amount + fee, 4)}. <Link href="/credit" className="link">How lines work</Link></>}>{money(fee, 4)}</Big>}>
+    <Panel title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata, once the Vellum pool is audited. Borrowing through Tydro delegation is live today at its variable rate."
+      side={<Big label={<>Fee, due with the loan in {term} days. You repay {money(amount + fee, 4)}. <Link href="/credit" className="link">Borrow on Tydro today</Link></>}>{money(fee, 4)}</Big>}>
       <div className="grid gap-5">
         <Pills legend="Borrow" name="deck-amount" options={AMOUNTS} value={amount} onChange={setAmount} />
         <Pills legend="Repay within" name="deck-term" options={TERMS} value={term} onChange={setTerm} />

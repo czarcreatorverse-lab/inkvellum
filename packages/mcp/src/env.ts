@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { CREDIT_RULES, INK_RPC_URLS, PAYMENT_ASSETS } from "@vellum-ink/config";
 import { getAddress, isAddress, parseUnits, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { VellumClient } from "./client";
+import { VellumClient, type CreditRail } from "./client";
 import { OnchainCreditLine } from "./credit";
 import { Guardrails } from "./guardrails";
+import { OnchainTydroLine } from "./tydro";
 
 /** A typo in a limit must stop the server, not silently remove the limit. */
 function usd(name: string, value: string | undefined, fallback: string): bigint {
@@ -24,14 +25,25 @@ export function clientFromEnv(env: Record<string, string | undefined> = process.
   if (!asset) throw new Error("VELLUM_PAY_WITH must be USDC or USDT0");
   const pool = env.VELLUM_CREDIT_POOL_ADDRESS?.trim();
   if (pool && !isAddress(pool)) throw new Error("VELLUM_CREDIT_POOL_ADDRESS must be an address");
+  const delegator = env.TYDRO_DELEGATOR_ADDRESS?.trim();
+  if (delegator && !isAddress(delegator)) throw new Error("TYDRO_DELEGATOR_ADDRESS must be an address");
+  if (delegator && key && privateKeyToAccount(key as Hex).address === getAddress(delegator)) throw new Error("TYDRO_DELEGATOR_ADDRESS must be the sponsor's wallet, not the agent's own");
+  const rail = (env.CREDIT_RAIL?.trim().toLowerCase() || (delegator ? "tydro" : "vellum-pool")) as CreditRail;
+  if (!["tydro", "vellum-pool", "auto"].includes(rail)) throw new Error("CREDIT_RAIL must be tydro, vellum-pool or auto");
+  if (rail === "tydro" && !delegator) throw new Error("CREDIT_RAIL=tydro needs TYDRO_DELEGATOR_ADDRESS");
+  if (rail === "vellum-pool" && env.CREDIT_RAIL?.trim() && !pool) throw new Error("CREDIT_RAIL=vellum-pool needs VELLUM_CREDIT_POOL_ADDRESS");
   const auto = env.VELLUM_AUTO_BORROW?.trim().toLowerCase() || "false";
   if (auto !== "true" && auto !== "false") throw new Error("VELLUM_AUTO_BORROW must be true or false");
-  if (auto === "true" && !(pool && key)) throw new Error("VELLUM_AUTO_BORROW needs VELLUM_CREDIT_POOL_ADDRESS and AGENT_PRIVATE_KEY");
+  if (auto === "true" && !((pool || delegator) && key)) throw new Error("VELLUM_AUTO_BORROW needs AGENT_PRIVATE_KEY, and TYDRO_DELEGATOR_ADDRESS or VELLUM_CREDIT_POOL_ADDRESS");
+  if (auto === "true" && rail !== "vellum-pool" && delegator && symbol !== "USDC") throw new Error("Tydro lends USDC, so VELLUM_AUTO_BORROW needs VELLUM_PAY_WITH=USDC");
   const chunk = usd("AUTO_BORROW_CHUNK_USD", env.AUTO_BORROW_CHUNK_USD, "5");
   if (chunk < CREDIT_RULES.minDraw) throw new Error("AUTO_BORROW_CHUNK_USD must be at least 1");
   const rpcUrls = env.INK_RPC_URL?.split(",").map((u) => u.trim()).filter(Boolean) ?? [];
+  const rpc = rpcUrls.length ? rpcUrls : INK_RPC_URLS;
   return new VellumClient({
-    credit: pool && key ? new OnchainCreditLine(getAddress(pool), privateKeyToAccount(key as Hex), rpcUrls.length ? rpcUrls : INK_RPC_URLS) : undefined,
+    credit: pool && key ? new OnchainCreditLine(getAddress(pool), privateKeyToAccount(key as Hex), rpc) : undefined,
+    tydro: delegator && key ? new OnchainTydroLine(getAddress(delegator), privateKeyToAccount(key as Hex), rpc) : undefined,
+    rail,
     maxBorrow: usd("MAX_BORROW_USD", env.MAX_BORROW_USD, "5"),
     autoBorrow: auto === "true" ? { chunk, termDays: 7 } : undefined,
     gatewayUrl: env.VELLUM_GATEWAY_URL?.trim() || "http://localhost:8787",

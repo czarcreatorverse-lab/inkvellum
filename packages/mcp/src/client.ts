@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  creditFee, creditMessage, findAsset, formatAtomic, INK_NETWORK, USDC, verifyReceipt, type AgentCredit, type CatalogResponse, type InferenceReceipt, type PaymentAsset, type ReceiptCheck,
+  ALLOWANCE_NOTE, borrowable, creditFee, creditMessage, describeDelegation, findAsset, formatAtomic, healthAfter, INK_NETWORK, MIN_HEALTH_FACTOR, USDC, verifyReceipt,
+  type AgentCreditReply, type CatalogResponse, type InferenceReceipt, type PaymentAsset, type ReceiptCheck,
 } from "@vellum-ink/config";
 import { x402Client } from "@x402/core/client";
 import { encodePaymentSignatureHeader } from "@x402/core/http";
@@ -10,6 +11,11 @@ import { getAddress, isAddress, parseUnits, type Address, type Hex } from "viem"
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import type { CreditLine } from "./credit";
 import { GuardrailError, type Guardrails } from "./guardrails";
+import { NotSentError } from "./onchain";
+import type { TydroLine } from "./tydro";
+
+/** Where the agent borrows. "auto" tries Tydro first, and the Vellum pool if Tydro cannot lend. */
+export type CreditRail = "tydro" | "vellum-pool" | "auto";
 
 export interface ChatMessage { role: string; content?: string | null; [key: string]: unknown }
 export interface ChatParams { model: string; messages: ChatMessage[]; max_tokens?: number; temperature?: number; tools?: unknown[]; tool_choice?: unknown }
@@ -26,6 +32,10 @@ export interface ClientOptions {
   fetcher?: typeof fetch;
   /** The agent's credit line. Without it, the borrowing tools explain what to set. */
   credit?: CreditLine;
+  /** Borrowing on Tydro against a sponsor's collateral. */
+  tydro?: TydroLine;
+  /** Defaults to Tydro when `tydro` is given. */
+  rail?: CreditRail;
   /** The most the agent may owe at once. Defaults to $5. */
   maxBorrow?: bigint;
   /** Off unless given. */
@@ -43,10 +53,12 @@ export class VellumClient {
   private signer?: Address;
   private readonly account?: PrivateKeyAccount;
   private readonly credit?: CreditLine;
+  private readonly tydro?: TydroLine;
+  private readonly rails: ("tydro" | "vellum-pool")[];
   private readonly maxBorrow: bigint;
   private readonly autoBorrow?: { chunk: bigint; termDays: number };
   private readonly retryMs: number;
-  private drawing?: Promise<unknown>;
+  private drawing?: Promise<{ rail: string }>;
 
   constructor(options: ClientOptions) {
     this.url = options.gatewayUrl.replace(/\/$/, "");
@@ -55,6 +67,9 @@ export class VellumClient {
     this.fetcher = options.fetcher ?? fetch;
     this.signer = options.receiptSigner;
     this.credit = options.credit;
+    this.tydro = options.tydro;
+    const rail = options.rail ?? (options.tydro ? "tydro" : "vellum-pool");
+    this.rails = rail !== "auto" ? [rail] : [...(options.tydro ? ["tydro" as const] : []), ...(options.credit ? ["vellum-pool" as const] : [])];
     this.maxBorrow = options.maxBorrow ?? 5_000_000n;
     this.autoBorrow = options.autoBorrow;
     this.retryMs = options.retryMs ?? 1_000;
@@ -81,7 +96,8 @@ export class VellumClient {
 
   /**
    * Pays from the prepaid balance when it covers the quote, otherwise from the wallet. With auto-borrow on,
-   * an empty wallet draws on its credit line and the call carries on.
+   * an empty wallet borrows and the call carries on: from the wallet after a Tydro draw, since that is real USDC,
+   * or from the prepaid balance after a Vellum pool draw.
    */
   async chat(params: ChatParams): Promise<ChatResult> {
     if (!this.payer) throw new Error("Set AGENT_PRIVATE_KEY to a wallet holding USDC or USD₮0 on Ink to make paid calls.");
@@ -90,14 +106,21 @@ export class VellumClient {
     const price = pricesOf(challenge, option);
     if (price.balanceCovers) return this.payFromBalance(params, price.balance, 1);
 
-    if (this.autoBorrow && this.credit && (await this.credit.walletBalance(this.asset.address)) < price.wallet) {
-      if (price.balance > this.guardrails.limits.maxPerCall) this.guardrails.reserve(randomUUID(), price.balance, "balance"); // throws: do not borrow for a call that will be refused
-      const { chunk, termDays } = this.autoBorrow;
-      // Calls running side by side share one draw.
-      this.drawing ??= this.borrow(chunk, termDays).finally(() => { this.drawing = undefined; });
-      try { await this.drawing; }
-      catch (e) { throw new Error(`The wallet cannot cover this call, and auto-borrow did not run: ${(e as Error).message}`); }
-      return this.payFromBalance(params, price.balance, 20);
+    const line = this.rails[0] === "tydro" ? this.tydro : this.credit;
+    if (this.autoBorrow && line) {
+      const held = await line.walletBalance(this.asset.address);
+      if (held < price.wallet) {
+        const needed = this.rails[0] === "tydro" ? price.wallet : price.balance;
+        if (needed > this.guardrails.limits.maxPerCall) this.guardrails.reserve(randomUUID(), needed); // throws: do not borrow for a call that will be refused
+        // Calls running side by side share one draw.
+        this.drawing ??= this.autoDraw(price.wallet - held).finally(() => { this.drawing = undefined; });
+        let drawn: { rail: string };
+        try { drawn = await this.drawing; }
+        catch (e) { throw new Error(`The wallet cannot cover this call, and auto-borrow did not run: ${(e as Error).message}`); }
+        if (drawn.rail !== "tydro") return this.payFromBalance(params, price.balance, 20);
+        const fresh = await this.quote(params); // the first one may have expired while the draw confirmed
+        return this.payFromWallet(params, fresh.challenge, fresh.option);
+      }
     }
     return this.payFromWallet(params, challenge, option);
   }
@@ -170,29 +193,117 @@ export class VellumClient {
     return (await (await this.pay(id, path, body, challenge, option)).json()) as { credited_usd: string; balance_usd: string; tx_hash: string };
   }
 
-  /** Draws on the agent's own credit line, within MAX_BORROW_USD of total debt and MAX_USD_PER_DAY of draws. */
-  async borrow(amount: bigint, termDays: number) {
+  /** Borrows the usual chunk, or what the daily limit has left when that is less but still covers the call. */
+  private autoDraw(shortfall: bigint) {
+    const { chunk, termDays } = this.autoBorrow!;
+    const left = this.guardrails.borrowLeft();
+    return this.borrow(this.rails[0] === "tydro" && left < chunk && left >= shortfall ? left : chunk, termDays);
+  }
+
+  /** Borrows within MAX_BORROW_USD of total debt and MAX_USD_PER_DAY, on the first rail that can lend. */
+  async borrow(amount: bigint, termDays = 7) {
+    if (!this.rails.length) this.requireCredit();
+    for (const [i, rail] of this.rails.entries()) {
+      try {
+        return rail === "tydro" ? await this.borrowOnTydro(amount) : await this.borrowFromPool(amount, termDays);
+      } catch (e) {
+        // Move on only when nothing was sent: otherwise the agent could end up with two debts.
+        if (!(e instanceof NotSentError) || i === this.rails.length - 1) throw e;
+      }
+    }
+    throw new Error("No credit rail is set up.");
+  }
+
+  private checkDebt(owed: bigint, amount: bigint): void {
+    if (owed + amount > this.maxBorrow) {
+      throw new GuardrailError(`This draw would pass MAX_BORROW_USD: $${formatAtomic(owed)} is already borrowed, and the limit is $${formatAtomic(this.maxBorrow)}.`);
+    }
+  }
+
+  private async borrowFromPool(amount: bigint, termDays: number) {
     const credit = this.requireCredit();
     const { available, outstanding } = await credit.position();
-    if (outstanding + amount > this.maxBorrow) {
-      throw new GuardrailError(`This draw would pass MAX_BORROW_USD: $${formatAtomic(outstanding)} is already borrowed, and the limit is $${formatAtomic(this.maxBorrow)}.`);
-    }
-    if (available < amount) throw new Error(`The credit line has $${formatAtomic(available)} available, less than the $${formatAtomic(amount)} needed.`);
-    this.guardrails.book(randomUUID(), amount, "borrow", "This draw"); // stays booked even if the transaction's fate is unclear
+    this.checkDebt(outstanding + (this.tydro ? this.guardrails.tydroDebt(this.tydro.delegator) : 0n), amount);
+    if (available < amount) throw new NotSentError(`The credit line has $${formatAtomic(available)} available, less than the $${formatAtomic(amount)} needed.`);
+    this.guardrails.bookDraw(randomUUID(), amount); // stays booked even if the transaction's fate is unclear
     const loan = await credit.borrow(amount, termDays);
-    return { ...loan, amount_usd: formatAtomic(amount), fee_usd: formatAtomic(creditFee(amount, termDays)), term_days: termDays };
+    return { rail: "vellum-pool" as const, ...loan, amount_usd: formatAtomic(amount), fee_usd: formatAtomic(creditFee(amount, termDays)), term_days: termDays };
   }
-  repay(loanId?: number) { return this.requireCredit().repay(loanId); }
+
+  /** The USDC lands in the agent's wallet; the debt is the sponsor's. */
+  private async borrowOnTydro(amount: bigint) {
+    const line = this.requireTydro();
+    if (this.asset.address !== USDC.address) throw new Error("Tydro lends USDC, so set VELLUM_PAY_WITH=USDC to use it.");
+    const [position, pool] = await Promise.all([line.position(), this.credit?.position()]);
+    this.checkDebt(this.guardrails.tydroDebt(line.delegator) + (pool?.outstanding ?? 0n), amount);
+    const need = `$${formatAtomic(amount)}`;
+    if (position.allowance < amount) throw new NotSentError(`The sponsor's allowance for this agent has $${formatAtomic(position.allowance)} left, less than the ${need} needed. ${ALLOWANCE_NOTE}`);
+    if (borrowable(position) < amount) throw new NotSentError(`The sponsor's collateral on Tydro can only support $${formatAtomic(borrowable(position))} more, less than the ${need} needed.`);
+    const health = healthAfter(position, amount);
+    if (health < MIN_HEALTH_FACTOR) throw new NotSentError(`Refused: this would leave the sponsor's health factor at ${health.toFixed(2)}, under the ${MIN_HEALTH_FACTOR} minimum. Below 1, Tydro liquidates the sponsor's collateral.`);
+    const id = randomUUID();
+    this.guardrails.bookDraw(id, amount);
+    this.guardrails.changeTydroDebt(line.delegator, amount);
+    try {
+      const { tx } = await line.borrow(amount);
+      return {
+        rail: "tydro" as const, tx, amount_usd: formatAtomic(amount), sponsor: line.delegator, variable_apr: position.borrowApr, sponsor_health_factor_after: Number(health.toFixed(2)),
+        allowance_left_usd: formatAtomic(position.allowance - amount), note: `The USDC is in the agent's wallet. ${ALLOWANCE_NOTE}`,
+      };
+    } catch (e) {
+      if (e instanceof NotSentError) { // otherwise it may still land, so it stays counted
+        this.guardrails.releaseAt(id, 0);
+        this.guardrails.changeTydroDebt(line.delegator, -amount);
+      }
+      throw e;
+    }
+  }
+
+  /** On Tydro, `amount` defaults to what this agent borrowed and has not repaid. On the Vellum pool, a loan is repaid whole. */
+  async repay({ loanId, amount }: { loanId?: number; amount?: bigint } = {}) {
+    const owed = this.tydro ? this.guardrails.tydroDebt(this.tydro.delegator) : 0n;
+    const onTydro = loanId === undefined && this.rails[0] === "tydro" && (this.rails.length === 1 || amount !== undefined || owed > 0n);
+    if (!onTydro) {
+      if (amount !== undefined) throw new Error("Vellum pool loans are repaid whole. Give a loan_id instead of an amount.");
+      return { rail: "vellum-pool" as const, ...(await this.requireCredit().repay(loanId)) };
+    }
+    const line = this.requireTydro();
+    const { usdcDebt } = await line.position();
+    if (usdcDebt === 0n) { this.guardrails.changeTydroDebt(line.delegator, -owed); throw new Error("The sponsor owes no USDC on Tydro, so there is nothing to repay."); }
+    const wanted = amount ?? owed;
+    if (wanted === 0n) throw new Error("No unpaid Tydro borrowing is recorded here. To pay down the sponsor's debt anyway, give amount_usd.");
+    const { tx, paid } = await line.repay(wanted < usdcDebt ? wanted : usdcDebt);
+    this.guardrails.changeTydroDebt(line.delegator, -paid);
+    return {
+      rail: "tydro" as const, tx, paid_usd: formatAtomic(paid), sponsor: line.delegator, principal_left_usd: formatAtomic(this.guardrails.tydroDebt(line.delegator)),
+      note: `Interest builds up on the sponsor's debt, so add a little with amount_usd to cover it. ${ALLOWANCE_NOTE}`,
+    };
+  }
   upgradeCreditLine() { return this.requireCredit().upgrade(); }
 
   /** Line, loans, balance, progress and score, as the gateway reports them. */
-  creditStatus(address: string | undefined = this.address): Promise<AgentCredit> {
+  creditStatus(address: string | undefined = this.address): Promise<AgentCreditReply> {
     if (!address || !isAddress(address, { strict: false })) throw new Error("Give an agent address, or set AGENT_PRIVATE_KEY.");
-    return this.getJson<AgentCredit>(`/v1/credit/agent/${address}`);
+    return this.getJson<AgentCreditReply>(`/v1/credit/agent/${address}`);
   }
 
+  /** The Tydro delegation, read straight from Ink rather than through the gateway. Undefined if no sponsor is set. */
+  async tydroStatus() {
+    if (!this.tydro) return undefined;
+    const position = await this.tydro.position();
+    const { healthFactor } = position;
+    return {
+      ...describeDelegation(position), borrowedByThisAgentUsd: formatAtomic(this.guardrails.tydroDebt(this.tydro.delegator)),
+      ...(healthFactor !== null && healthFactor < MIN_HEALTH_FACTOR ? { warning: `The sponsor's health factor is ${healthFactor.toFixed(2)}. Borrowing is refused under ${MIN_HEALTH_FACTOR}.` } : {}),
+    };
+  }
+
+  private requireTydro(): TydroLine {
+    if (!this.tydro) throw new Error("Borrowing on Tydro needs TYDRO_DELEGATOR_ADDRESS and AGENT_PRIVATE_KEY.");
+    return this.tydro;
+  }
   private requireCredit(): CreditLine {
-    if (!this.credit) throw new Error("Credit lines need VELLUM_CREDIT_POOL_ADDRESS and AGENT_PRIVATE_KEY.");
+    if (!this.credit) throw new Error("Borrowing needs AGENT_PRIVATE_KEY and TYDRO_DELEGATOR_ADDRESS, a sponsor who approved this agent on Tydro. (Vellum pool lines need VELLUM_CREDIT_POOL_ADDRESS.)");
     return this.credit;
   }
 

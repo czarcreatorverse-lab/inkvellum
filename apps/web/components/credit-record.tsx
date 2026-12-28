@@ -1,14 +1,14 @@
 "use client";
-import { explorerAddress, explorerTx, type AgentCredit } from "@vellum-ink/config";
+import { explorerAddress, explorerTx, type AgentCreditReply, type CreditLoan } from "@vellum-ink/config";
 import { useState } from "react";
 import { isAddress } from "viem";
 import { day, getAgentCredit } from "@/lib/credit";
-import { CREDIT_POOL, money } from "@/lib/site";
+import { money } from "@/lib/site";
 import { Params } from "./params";
 
 export function CreditRecord() {
   const [input, setInput] = useState("");
-  const [state, setState] = useState<{ loading?: boolean; error?: string; data?: AgentCredit }>({});
+  const [state, setState] = useState<{ loading?: boolean; error?: string; data?: AgentCreditReply }>({});
   const run = async (value: string) => {
     if (!isAddress(value.trim(), { strict: false })) return setState({ error: "Paste a complete Ink address." });
     setState({ loading: true });
@@ -19,7 +19,7 @@ export function CreditRecord() {
     <section id="record" aria-labelledby="record-title" className="mt-20">
       <Params onRead={(params) => { const agent = params.get("agent"); if (agent) { setInput(agent); void run(agent); } }} />
       <h2 id="record-title">Public credit score</h2>
-      <p className="mt-3 max-w-[58ch] text-muted">Scores are worked out from events on Ink, so anyone can check one.</p>
+      <p className="mt-3 max-w-[58ch] text-muted">Scores are worked out from events on Ink, so anyone can check one. Loans on Tydro and on the Vellum pool both count.</p>
       <form className="mt-6 flex max-w-2xl flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void run(input); }}>
         <div className="min-w-0 grow basis-72"><label htmlFor="lookup" className="text-sm font-medium">Agent address</label><input id="lookup" className="field mt-2" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} /></div>
         <button className="button" disabled={state.loading}>{state.loading ? "Looking…" : "Look up"}</button>
@@ -34,14 +34,15 @@ export function CreditRecord() {
 }
 
 /** On-time repayments in a row, newest first, ignoring open loans. */
-function streak(history: AgentCredit["history"]): number {
+function streak(history: CreditLoan[]): number {
   const finished = history.filter((l) => l.status !== "open").sort((a, b) => Date.parse(b.closed_at!) - Date.parse(a.closed_at!));
   const broken = finished.findIndex((l) => !l.on_time);
   return broken === -1 ? finished.length : broken;
 }
 
-function Record({ credit }: { credit: AgentCredit }) {
-  const run = streak(credit.history);
+function Record({ credit }: { credit: AgentCreditReply }) {
+  const history = credit.mode === "vellum-pool" ? credit.history : [];
+  const run = streak(history);
   return (
     <div className="frame pad">
       <ScoreBar components={credit.score.components} total={credit.score.total} />
@@ -58,12 +59,28 @@ function Record({ credit }: { credit: AgentCredit }) {
         ))}
       </dl>
       <h3 className="mt-8">Loans</h3>
-      {credit.history.length === 0 ? <p className="mt-2 text-muted">None yet.</p> : (
+      {credit.tydro_loans.length > 0 && (
+        <div className="mt-2 overflow-x-auto">
+          <table className="data">
+            <thead><tr><th>Borrowed on Tydro</th><th>Result</th><th className="num">Amount</th></tr></thead>
+            <tbody>
+              {credit.tydro_loans.map((l) => (
+                <tr key={l.borrow_tx}>
+                  <td className="whitespace-nowrap"><a className="link" href={explorerTx(l.borrow_tx)}>{day(l.borrowed_at)}</a></td>
+                  <td>{l.repay_tx ? <a className="link" href={explorerTx(l.repay_tx)}>Repaid {day(l.repaid_at!)}{l.qualified && ", held 7+ days"}</a> : "Not repaid by the agent"}</td>
+                  <td className="num">{money(Number(l.principal_usd))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {history.length === 0 ? credit.tydro_loans.length === 0 && <p className="mt-2 text-muted">None yet.</p> : (
         <div className="mt-2 overflow-x-auto">
           <table className="data">
             <thead><tr><th>Drawn</th><th>Result</th><th className="num">Amount</th><th className="num max-sm:hidden">Fee</th></tr></thead>
             <tbody>
-              {credit.history.map((l) => (
+              {history.map((l) => (
                 <tr key={l.id}>
                   <td className="whitespace-nowrap"><a className="link" href={explorerTx(l.draw_tx)}>{day(l.borrowed_at)}</a></td>
                   <td>{l.status === "open" ? `Due ${day(l.due_at)}` : <a className="link" href={explorerTx(l.close_tx!)}>{l.status === "defaulted" ? "Defaulted" : `Repaid ${day(l.closed_at!)}${l.on_time ? "" : ", late"}${l.qualified ? ", qualified" : ""}`}</a>}</td>
@@ -86,18 +103,16 @@ const PARTS = ([
   ["clean_streak", "Account Age", 100, 40, "Days without a default"], ["vouching", "Vouching", 100, 20, "Reliability as a sponsor"],
 ] as const).map(([key, label, max, sample, about]) => ({ key, label, max, sample, about }));
 
-/** How a score is built, before anyone is looked up. The sample agent is only offered while real ones cannot exist. */
+/** How a score is built, before anyone is looked up. The sample shows a filled-in one. */
 function Preview() {
   const [sample, setSample] = useState(false);
   const parts = PARTS.map((p) => ({ ...p, points: sample ? p.sample : 0 }));
   return (
     <div className="frame pad">
-      {!CREDIT_POOL && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <p className="tag">Preview · Post-audit</p>
-          <button type="button" className="button-ghost" onClick={() => setSample(!sample)}>{sample ? "Clear sample" : "Load sample agent"}</button>
-        </div>
-      )}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <p className="tag">Preview</p>
+        <button type="button" className="button-ghost" onClick={() => setSample(!sample)}>{sample ? "Clear sample" : "Load sample agent"}</button>
+      </div>
       <ScoreBar components={parts} total={sample ? parts.reduce((t, p) => t + p.points, 0) : null} />
       {sample && <p className="mt-4 text-sm">These points are made up to show how a score looks. They do not belong to a real agent.</p>}
       <dl className="mt-5 grid gap-x-10 sm:grid-cols-2">
