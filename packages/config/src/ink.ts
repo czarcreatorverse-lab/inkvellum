@@ -3,7 +3,7 @@ import { defineChain, parseAbi, type Address } from "viem";
 export const BRAND = {
   name: "Vellum Ink",
   ticker: "$VLM",
-  defaultSiteUrl: "https://vellumink.xyz",
+  defaultSiteUrl: "https://vellum-ink-jade.vercel.app",
 } as const;
 
 export const INK_CHAIN_ID = 57073;

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageHead } from "@/components/art";
 import { Code, CopyButton } from "@/components/code";
+import { VellumMark } from "@/components/VellumMark";
 import { GATEWAY_URL } from "@/lib/site";
 import { mcpConfig, OPENAI, SDK } from "@/lib/snippets";
 
@@ -99,6 +100,7 @@ export default function Integrations() {
           </Section>
 
           <Section id="receipts">
+            <p className="flex items-center gap-2 text-sm font-semibold"><VellumMark size={18} />Issued by Vellum Ink</p>
             <p>
               A receipt is signed with secp256k1 as an EIP-191 message: the line <code className="font-mono text-sm">Vellum Ink receipt v1</code>, a newline, then the receipt without its signature as JSON with sorted keys and no spaces.
               Recover the address and compare it with <code className="font-mono text-sm">receiptSigner</code> from the discovery document.

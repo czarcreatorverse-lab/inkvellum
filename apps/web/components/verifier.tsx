@@ -5,6 +5,7 @@ import { createPublicClient, fallback, http, isAddress, isAddressEqual, isHash, 
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { askGateway, RECEIPT_SIGNER } from "@/lib/site";
 import { Params } from "./params";
+import { VellumMark } from "./VellumMark";
 
 async function load<T>(path: string): Promise<T> {
   const res = await askGateway(path);
@@ -144,8 +145,10 @@ function Result({ receipt: r, result, payment }: Done) {
   ];
   return (
     <section className="frame pad" aria-label="Result">
+      {/* Only a genuine signature earns the logo. */}
+      {result.valid && <p className="mb-4 flex items-center gap-2 text-sm font-semibold"><VellumMark size={18} />Issued by Vellum Ink</p>}
       {payment === "confirmed" && <p className="inline-flex items-center gap-2 rounded-full bg-violet px-5 py-2.5 font-bold text-white"><span aria-hidden="true">✓</span>VERIFIED ON INK</p>}
-      <h2 className="mt-4 first:mt-0">{result.valid ? "Signature is genuine" : "Do not trust this receipt"}</h2>
+      <h2 className={payment === "confirmed" ? "mt-4" : ""}>{result.valid ? "Signature is genuine" : "Do not trust this receipt"}</h2>
       <p className="mt-2 text-muted">{!result.valid ? `${result.reason}.` : payment ? PAYMENT_NOTE[payment] : "Looking up the payment on Ink…"}</p>
       <dl className="mt-6">
         {rows.map(([k, v]) => (
