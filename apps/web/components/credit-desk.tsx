@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatUnits, isAddress, isAddressEqual, parseUnits, type Address } from "viem";
 import { useConnection, useReadContract, useSignTypedData } from "wagmi";
-import { day, getAgentCredit, getPoolCredit, postSponsorRequest } from "@/lib/credit";
+import { day, getPoolCredit, getPoolLine, postSponsorRequest } from "@/lib/credit";
 import { CREDIT_POOL, money, VAULTS } from "@/lib/site";
+import { TydroDesk } from "./tydro-desk";
 import { Pills, Tabs } from "./ui";
 import { Connected, StepStatus, useSteps, WalletProvider } from "./wallet";
 
@@ -15,15 +16,27 @@ const dollars = (units: bigint, digits = 2) => money(Number(units) / 1e6, digits
 const usd = (text: string) => money(Number(text));
 const toUnits = (text: string) => (/^\d+(\.\d{1,6})?$/.test(text) ? parseUnits(text, 6) : 0n);
 
-export const CreditDesk = (props: { renderedAt: number }) => <WalletProvider><Desk {...props} /></WalletProvider>;
+const RAILS = ["Tydro Delegation (Live)", CREDIT_POOL ? "Vellum Pool v2" : "Vellum Pool v2 · Post-Audit"] as const;
 
-function Desk({ renderedAt }: { renderedAt: number }) {
+/** Two ways to borrow: Tydro's own delegation, live now, and our credit pool once it has been audited. */
+export function CreditDesk({ renderedAt, apr }: { renderedAt: number; apr: number | null }) {
+  const [rail, setRail] = useState(0);
+  return (
+    <WalletProvider>
+      <div className="mt-3"><Tabs id="rail" label="Ways to borrow" items={RAILS} value={rail} onChange={setRail} /></div>
+      <div id="rail-panel" role="tabpanel" aria-labelledby={`rail-${rail}`} className="mt-3">{rail === 0 ? <TydroDesk apr={apr} /> : <PoolDesk renderedAt={renderedAt} />}</div>
+    </WalletProvider>
+  );
+}
+
+function PoolDesk({ renderedAt }: { renderedAt: number }) {
   const { address } = useConnection();
   const [typed, setTyped] = useState("");
   const agent = isAddress(typed) ? typed : typed === "" ? address : undefined;
-  const credit = useQuery({ queryKey: ["credit", agent], queryFn: () => getAgentCredit(agent!), enabled: Boolean(CREDIT_POOL && agent), refetchInterval: 15_000 });
+  const credit = useQuery({ queryKey: ["credit", agent], queryFn: () => getPoolLine(agent!), enabled: Boolean(CREDIT_POOL && agent), refetchInterval: 15_000 });
   return (
     <>
+      {!CREDIT_POOL && <p className="frame px-6 py-4">Fixed-rate lines at 1% per 30 days. They open once the Vellum credit pool has been independently audited.</p>}
       <BorrowForm agent={agent} credit={credit.data} renderedAt={renderedAt} />
       {CREDIT_POOL && address && (
         <div className="mt-6 max-w-xl">
@@ -130,15 +143,15 @@ function LoanStatus({ credit }: { credit: AgentCredit }) {
   );
 }
 
-const MODES = ["Starter Bond", "Tydro-Backed", "Sponsor"] as const;
+const MODES = ["Starter Bond ($5 → $25)", "Vault-Backed", "Sponsor", "$VLM Seat"] as const;
 type ModeProps = { agent?: Address; credit?: AgentCredit };
 
 function Modes(props: ModeProps) {
   const [mode, setMode] = useState(0);
-  const Panel = [Starter, Tydro, Sponsor][mode]!;
+  const Panel = [Starter, Tydro, Sponsor, Seat][mode]!;
   return (
     <section aria-labelledby="modes" className="mt-20">
-      <h2 id="modes" className="mb-6">Three ways to back a line</h2>
+      <h2 id="modes" className="mb-6">Four ways to back a line</h2>
       <Tabs id="mode" label="Ways to back a line" items={MODES} value={mode} onChange={setMode} />
       <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${mode}`} className="frame pad mt-4"><div className="max-w-3xl"><Panel key={mode} {...props} /></div></div>
     </section>
@@ -197,6 +210,13 @@ function Tydro({ agent, credit }: ModeProps) {
     </>
   );
 }
+
+const Seat = () => (
+  <>
+    <p>Stake $VLM as a seat for a $50 line. After three loans of $25 or more, each held 7 days and repaid on time, it can rise to $100. If a loan defaults, the stake is slashed.</p>
+    <p className="mt-6 text-sm text-muted">Opens once $VLM is live and the contracts have been independently audited.</p>
+  </>
+);
 
 function Sponsor({ agent, credit }: ModeProps) {
   const { address } = useConnection();

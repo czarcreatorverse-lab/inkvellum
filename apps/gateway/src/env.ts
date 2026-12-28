@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { BRAND, DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_RPC_URLS } from "@vellum-ink/config";
+import { BRAND, DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_RPC_URLS, TYDRO_CREDIT_START_BLOCK } from "@vellum-ink/config";
 import { getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { z } from "zod";
 
@@ -56,6 +56,8 @@ const schema = z.object({
   VELLUM_SEAT_VAULT_ADDRESS: opt(address),
   /** Blocks to wait before a draw becomes spendable. */
   CREDIT_CONFIRMATIONS: def(z.coerce.number().int().min(0).max(1_000), 1),
+  /** Delegated Tydro loans before this block are not counted in credit scores. */
+  TYDRO_CREDIT_START_BLOCK: def(z.coerce.bigint(), TYDRO_CREDIT_START_BLOCK.toString()),
   /** The most prepaid credit one wallet may hold through top-ups. 0 turns top-ups off. */
   PREPAID_MAX_USD: def(z.coerce.number().int().min(0).max(1_000), 20),
 });

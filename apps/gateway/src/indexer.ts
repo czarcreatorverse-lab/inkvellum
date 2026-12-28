@@ -1,5 +1,5 @@
-import { creditPoolEvents, eip3009Abi, PAYMENT_ASSETS, vellumVaultAbi, type PoolEvent } from "@vellum-ink/config";
-import { parseAbiItem, type Address, type Log } from "viem";
+import { creditPoolEvents, eip3009Abi, PAYMENT_ASSETS, TYDRO_POOL, tydroCreditEvents, USDC, vellumVaultAbi, type PoolEvent } from "@vellum-ink/config";
+import { isAddressEqual, parseAbiItem, type Address, type Log } from "viem";
 import type { InkClient } from "./chain";
 import type { Env } from "./env";
 import type { Store } from "./store";
@@ -17,16 +17,12 @@ const transferEvent = parseAbiItem("event Transfer(address indexed from, address
 
 type AnyLog = Log & { eventName: string; args: Record<string, unknown> };
 
-/** Follows vault and credit pool events into balances, and into the history behind credit scores. */
+/** Follows vault, credit pool and delegated Tydro loan events into balances, and into the history behind credit scores. */
 export class Indexer {
   private running?: Promise<void>;
   private lastRun = 0;
 
   constructor(private readonly env: Env, private readonly client: InkClient, private readonly store: Store) {}
-
-  get enabled(): boolean {
-    return Boolean(this.env.VELLUM_CREDIT_POOL_ADDRESS || this.env.VAULT_ADDRESSES?.length);
-  }
 
   /** Catches up with new draws now, so a borrower can spend straight away. Shared by concurrent callers, at most twice a second. */
   async poolNow(): Promise<void> {
@@ -37,7 +33,6 @@ export class Indexer {
   }
 
   start(): () => void {
-    if (!this.enabled) return () => {};
     let busy = false;
     const tick = async () => {
       if (busy) return;
@@ -45,6 +40,7 @@ export class Indexer {
       try {
         await this.poolNow();
         await this.syncVaults();
+        await this.syncTydro();
         await this.syncIncoming();
       } catch (e) {
         console.warn(`[gateway] indexing will retry: ${(e as Error).message}`);
@@ -98,6 +94,31 @@ export class Indexer {
         await this.store.savePoolEvent({
           ...args, type: log.eventName, id, block: Number(log.blockNumber), logIndex: log.logIndex, time: times.get(log.blockNumber)!, tx: log.transactionHash,
         } as unknown as PoolEvent);
+      }
+    });
+  }
+
+  /** USDC that one wallet borrowed on Tydro against another's collateral, and what that borrower repaid. */
+  async syncTydro(): Promise<void> {
+    const pair = (agent: string, delegator: string) => `${agent}:${delegator}`.toLowerCase();
+    await this.follow("tydro-credit", this.env.TYDRO_CREDIT_START_BLOCK, SAFE_CONFIRMATIONS, async (fromBlock, toBlock) => {
+      const filter = { address: TYDRO_POOL, args: { reserve: USDC.address }, fromBlock, toBlock, strict: true } as const;
+      const [borrows, repays] = await Promise.all([this.client.getLogs({ ...filter, event: tydroCreditEvents[0] }), this.client.getLogs({ ...filter, event: tydroCreditEvents[1] })]);
+      const found = [
+        ...borrows.map((log) => ({ log, type: "TydroBorrow" as const, agent: log.args.user, delegator: log.args.onBehalfOf })),
+        ...repays.map((log) => ({ log, type: "TydroRepay" as const, agent: log.args.repayer, delegator: log.args.user })),
+      ].filter((e) => !isAddressEqual(e.agent, e.delegator));
+      if (!found.length) return;
+      // Anyone may repay for anyone. Only a repayment by the wallet that borrowed says something about it.
+      const known = new Set((await this.store.poolEvents()).flatMap((e) => (e.type === "TydroBorrow" ? [pair(e.agent, e.delegator)] : [])));
+      for (const e of found) if (e.type === "TydroBorrow") known.add(pair(e.agent, e.delegator));
+      const kept = found.filter((e) => known.has(pair(e.agent, e.delegator)));
+      const times = await this.blockTimes(kept.map((e) => e.log));
+      for (const { log, type, agent, delegator } of kept) {
+        await this.store.savePoolEvent({
+          type, agent, delegator, amount: log.args.amount.toString(), id: `${log.transactionHash}:${log.logIndex}`,
+          block: Number(log.blockNumber), logIndex: log.logIndex, time: times.get(log.blockNumber)!, tx: log.transactionHash,
+        });
       }
     });
   }

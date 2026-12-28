@@ -42,7 +42,7 @@ Ask the running gateway for a quote:
 '{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"Hello"}],"max_tokens":100}' | curl.exe -i http://localhost:8787/v1/chat/completions -H "Content-Type: application/json" --data-binary "@-"
 ```
 
-Look up a balance, and once a credit pool is deployed, a credit score:
+Look up a balance and a credit score:
 
 ```powershell
 $agent = "0xYourAgentAddress"
@@ -73,7 +73,22 @@ Things to know:
 
 You hold this money until it is spent, so decide on a refund policy before turning it on. There is no refund endpoint. Borrowed credit shares the balance but must never be refunded as cash; `credit_deposits.source` tells them apart.
 
-## Credit lines
+## Credit
+
+Two rails share one page, one MCP server and one credit score.
+
+### Tydro delegation (live)
+
+A sponsor with collateral on Tydro calls `approveDelegation` on its USDC debt token, and the agent borrows with `Pool.borrow`. None of our contracts are involved, and nothing needs to be set on the gateway.
+
+- **The sponsor owes the debt**, at a variable rate, and can be liquidated if its health factor falls below 1. Our tools refuse to borrow past 1.5, but the agent's key can borrow up to the full allowance directly.
+- **Few deposits count as collateral.** When this was written: kBTC, plus USDe and sUSDe in Tydro's efficiency mode. USDC and WETH had a loan-to-value of 0.
+- **The allowance is used up.** Repaying does not refill it.
+- **In the score**, a delegated loan counts once the agent itself has repaid it. Only loans held 7 days count as money at risk, because borrowing and repaying at once costs nothing.
+
+`GET /v1/credit/tydro?delegator=0x…&agent=0x…` returns the allowance, health factor, debt and rate. To try borrowing without real money, see `packages/mcp/scripts/check-tydro.ts`.
+
+### Vellum pool (after its audit)
 
 `VellumCreditPool` lends USDC that goes straight to `PAY_TO_ADDRESS`, and the gateway adds it to the agent's balance about a second later. The fee is 1% per 30 days, owed in full.
 
@@ -94,7 +109,7 @@ Lenders are repaid from that backing, so a default does not lower their share pr
 - **On time includes the 3-day grace period.** A 7-day loan can only be both held 7 days and repaid on time because of it.
 - **Scores can be gamed.** Someone can sponsor or pay themselves from a second wallet. Treat a score as a record, not a guarantee.
 
-`GET /v1/credit/agent/:address` returns the line, loans and score; `GET /v1/credit/pool` returns pool totals and open sponsor requests. The score is a pure function in `packages/config/src/score.ts`. Incoming x402 payments are counted from when an agent's first line opens.
+`GET /v1/credit/agent/:address` returns the line, loans and score; `GET /v1/credit/pool` returns pool totals and open sponsor requests. Until a pool is deployed, both answer with `"mode": "tydro-delegation"` instead. The score is a pure function in `packages/config/src/score.ts`. Incoming x402 payments are counted from when an agent's first line opens.
 
 ## Vault
 

@@ -1,8 +1,9 @@
 import {
-  computeScore, CREDIT_RULES, creditPoolAbi, formatAtomic, LINE_KINDS, replay, vouchConsent, type AgentCredit, type CreditLoan, type OpenLoan, type PoolCredit,
+  computeScore, CREDIT_RULES, creditPoolAbi, describeDelegation, formatAtomic, LINE_KINDS, readBorrowApr, readTydroPosition, replay, TYDRO_POOL, vouchConsent,
+  type AgentCredit, type AgentCreditReply, type CreditLoan, type DelegatedLoan, type OpenLoan, type PoolCredit, type PoolCreditReply, type PoolEvent, type TydroDelegation,
 } from "@vellum-ink/config";
 import type { Hono } from "hono";
-import { getAddress, isAddress, isAddressEqual, recoverTypedDataAddress, zeroAddress, type Address, type Hex } from "viem";
+import { BaseError, getAddress, isAddress, isAddressEqual, recoverTypedDataAddress, zeroAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
 import type { InkClient } from "./chain";
 import type { Env } from "./env";
@@ -13,6 +14,7 @@ const WINDOW_MS = 30 * 86_400_000;
 const MAX_REQUESTS = 50;
 const HINT_TTL_MS = 3_000;
 const iso = (seconds: number | bigint) => new Date(Number(seconds) * 1000).toISOString();
+const wallet = (value: string | undefined): Address | null => (value && isAddress(value, { strict: false }) ? getAddress(value) : null);
 const fail = (message: string) => ({ error: { message, type: "invalid_request_error" } });
 
 export interface CreditHint { pool: Address; available_credit_usd: string; details: string }
@@ -38,6 +40,37 @@ export class CreditLines {
     if (hit.value === 0n) return undefined;
     return { pool: this.pool, available_credit_usd: formatAtomic(hit.value), details: `${this.env.GATEWAY_PUBLIC_URL}/v1/credit/agent/${agent}` };
   }
+
+  tydro(delegator: Address, agent: Address): Promise<TydroDelegation> {
+    return readTydroPosition(this.client, delegator, agent).then(describeDelegation);
+  }
+
+  private delegatedLoans = (events: readonly PoolEvent[], agent: Address): DelegatedLoan[] =>
+    replay(events).tydro.filter((l) => isAddressEqual(l.agent, agent)).reverse().map((l) => ({
+      delegator: l.delegator, principal_usd: formatAtomic(l.principal), borrowed_at: iso(l.start), repaid_at: l.closedAt === null ? null : iso(l.closedAt),
+      qualified: l.qualified, borrow_tx: l.borrowTx, repay_tx: l.closeTx,
+    }));
+
+  /** Works with or without a VellumCreditPool. */
+  async agentReply(agent: Address, delegator?: Address): Promise<AgentCreditReply> {
+    const [usdcBorrowApr, tydro, events] = await Promise.all([this.apr(), delegator && this.tydro(delegator, agent), this.store.poolEvents()]);
+    const shared = { usdcBorrowApr, tydro_loans: this.delegatedLoans(events, agent), ...(tydro ? { tydro } : {}) };
+    if (this.pool) return { ...(await this.agent(agent)), ...shared, mode: "vellum-pool", vellumPoolLive: true };
+    const [usage, balance] = await Promise.all([this.store.usage(agent, Date.now() - WINDOW_MS), this.store.creditBalance(agent)]);
+    return {
+      ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, vellumPoolLive: false, agent, inference_balance_usd: formatAtomic(balance),
+      score: computeScore(agent, events, usage, Math.floor(Date.now() / 1000)),
+    };
+  }
+
+  async poolReply(delegator?: Address, agent?: Address): Promise<PoolCreditReply> {
+    const [usdcBorrowApr, tydro] = await Promise.all([this.apr(), delegator && this.tydro(delegator, agent ?? delegator)]);
+    const shared = { usdcBorrowApr, ...(tydro ? { tydro } : {}) };
+    return this.pool ? { ...(await this.summary()), ...shared, mode: "vellum-pool", vellumPoolLive: true } : { ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, vellumPoolLive: false };
+  }
+
+  /** The rate is extra information here, so an unreachable node must not fail the whole answer. */
+  private apr = () => readBorrowApr(this.client).catch(() => null);
 
   async agent(agent: Address): Promise<AgentCredit> {
     const address = this.pool!;
@@ -129,16 +162,24 @@ export class CreditLines {
 
   mount(app: Hono): void {
     app.use("/v1/credit/*", async (c, next) => {
-      if (!this.pool) return c.json(fail("Credit lines are not live on this gateway yet."), 503);
+      const bad = ["delegator", "agent"].find((k) => c.req.query(k) !== undefined && !wallet(c.req.query(k)));
+      if (bad) return c.json(fail(`${bad} is not an address`), 400);
       await next();
+      if (c.error instanceof BaseError) c.res = c.json(fail("Ink could not be read just now. Try again shortly."), 502);
     });
-    app.get("/v1/credit/pool", async (c) => c.json(await this.summary()));
+    app.get("/v1/credit/tydro", async (c) => {
+      const [delegator, agent] = [wallet(c.req.query("delegator")), wallet(c.req.query("agent"))];
+      if (!delegator || !agent) return c.json(fail("Give delegator and agent, both addresses"), 400);
+      return c.json(await this.tydro(delegator, agent));
+    });
+    app.get("/v1/credit/pool", async (c) => c.json(await this.poolReply(wallet(c.req.query("delegator")) ?? undefined, wallet(c.req.query("agent")) ?? undefined)));
     app.get("/v1/credit/agent/:address", async (c) => {
-      const agent = c.req.param("address");
-      if (!isAddress(agent, { strict: false })) return c.json(fail("Not an address"), 400);
-      return c.json(await this.agent(getAddress(agent)));
+      const agent = wallet(c.req.param("address"));
+      if (!agent) return c.json(fail("Not an address"), 400);
+      return c.json(await this.agentReply(agent, wallet(c.req.query("delegator")) ?? undefined));
     });
     app.post("/v1/credit/requests", async (c) => {
+      if (!this.pool) return c.json(fail("Sponsored lines open once the credit pool has been audited."), 503);
       const parsed = requestSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json(fail(z.prettifyError(parsed.error)), 400);
       const problem = await this.request(parsed.data);

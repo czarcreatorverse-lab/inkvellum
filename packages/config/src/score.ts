@@ -2,7 +2,7 @@ import { zeroAddress, type Address, type Hex } from "viem";
 import { CREDIT_RULES, LINE_KINDS, type CreditScore, type CreditScoreComponent, type LineKind } from "./credit";
 
 /**
- * The Vellum Credit Score. A pure function of VellumCreditPool events plus two counts of
+ * The Vellum Credit Score. A pure function of VellumCreditPool and delegated Tydro loan events plus two counts of
  * x402 settlements, so anyone holding the same onchain data gets the same number.
  * Amounts are decimal strings of USDC units, so that events survive JSON unchanged.
  */
@@ -14,6 +14,8 @@ export type PoolEvent = { id: string; block: number; logIndex: number; time: num
   | { type: "InferenceCreditDrawn"; agent: Address; loanId: string; principal: string; fee: string; dueAt: string }
   | { type: "LoanRepaid"; agent: Address; loanId: string; heldSeconds: string; onTime: boolean }
   | { type: "LoanDefaulted"; agent: Address; loanId: string }
+  | { type: "TydroBorrow"; agent: Address; delegator: Address; amount: string }
+  | { type: "TydroRepay"; agent: Address; delegator: Address; amount: string }
 );
 
 export interface LoanRecord {
@@ -23,6 +25,9 @@ export interface LoanRecord {
   status: "open" | "repaid" | "defaulted"; closedAt: number | null; closeTx: Hex | null; onTime: boolean | null; qualified: boolean;
 }
 export interface LineRecord { agent: Address; owner: Address; sponsor: Address | null; kind: LineKind; limit: bigint; selfBacked: bigint; stopped: boolean }
+
+/** USDC an agent borrowed on Tydro against a sponsor's collateral. Tydro sets no due date. */
+export interface TydroLoan { agent: Address; delegator: Address; principal: bigint; owed: bigint; start: number; closedAt: number | null; borrowTx: Hex; closeTx: Hex | null; qualified: boolean }
 
 export interface UsageCounts {
   /** Vellum Ink calls this wallet paid for with x402 in the last 30 days. */
@@ -35,14 +40,33 @@ const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
 const DAY = 86_400;
 const FULL_AMOUNT = CREDIT_RULES.lineMax; // $500
 
-export function replay(events: readonly PoolEvent[]): { loans: Map<number, LoanRecord>; lines: Map<string, LineRecord>; firstLine: Map<string, number> } {
+export function replay(events: readonly PoolEvent[]): { loans: Map<number, LoanRecord>; lines: Map<string, LineRecord>; firstLine: Map<string, number>; tydro: TydroLoan[] } {
+  const tydro: TydroLoan[] = [];
   const loans = new Map<number, LoanRecord>();
   const lines = new Map<string, LineRecord>();
   const firstLine = new Map<string, number>();
   for (const e of [...events].sort((a, b) => a.block - b.block || a.logIndex - b.logIndex)) {
     const key = e.agent.toLowerCase();
     const line = lines.get(key);
-    if (e.type === "LineOpened") {
+    if (e.type === "TydroBorrow") {
+      const principal = BigInt(e.amount);
+      if (!firstLine.has(key) && principal >= CREDIT_RULES.minDraw) firstLine.set(key, e.time);
+      tydro.push({ agent: e.agent, delegator: e.delegator, principal, owed: principal, start: e.time, closedAt: null, borrowTx: e.tx, closeTx: null, qualified: false });
+    } else if (e.type === "TydroRepay") {
+      // Tydro keeps one debt per sponsor, so repayments are matched to the agent's oldest loans first.
+      let left = BigInt(e.amount);
+      for (const loan of tydro) {
+        if (!left) break;
+        if (!loan.owed || !same(loan.agent, e.agent) || !same(loan.delegator, e.delegator)) continue;
+        const paid = left < loan.owed ? left : loan.owed;
+        left -= paid;
+        loan.owed -= paid;
+        if (loan.owed) continue;
+        loan.closedAt = e.time;
+        loan.closeTx = e.tx;
+        loan.qualified = loan.principal >= CREDIT_RULES.minDraw && e.time - loan.start >= CREDIT_RULES.qualifyingHold;
+      }
+    } else if (e.type === "LineOpened") {
       if (!firstLine.has(key)) firstLine.set(key, e.time);
       lines.set(key, {
         agent: e.agent, owner: e.owner, sponsor: e.sponsor === zeroAddress ? null : e.sponsor, kind: LINE_KINDS[e.kind] ?? "none",
@@ -75,7 +99,7 @@ export function replay(events: readonly PoolEvent[]): { loans: Map<number, LoanR
       }
     }
   }
-  return { loans, lines, firstLine };
+  return { loans, lines, firstLine, tydro };
 }
 
 const usd = (units: bigint) => `$${(Number(units) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -84,7 +108,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const scale = (value: bigint, full: bigint, max: number) => Number(((value > full ? full : value) * BigInt(max)) / full);
 
 export function computeScore(wallet: Address, events: readonly PoolEvent[], usage: UsageCounts, nowSeconds: number): CreditScore {
-  const { loans, lines, firstLine } = replay(events);
+  const { loans, lines, firstLine, tydro } = replay(events);
   const all = [...loans.values()];
   const own = all.filter((l) => same(l.agent, wallet));
   const lastDefault = Math.max(0, ...own.filter((l) => l.status === "defaulted").map((l) => l.closedAt ?? 0));
@@ -93,15 +117,21 @@ export function computeScore(wallet: Address, events: readonly PoolEvent[], usag
   const good = own.filter((l) => l.status === "repaid" && l.onTime && l.start > lastDefault);
   const since = lastDefault ? " since its last default" : "";
 
-  const atRisk = good.reduce((t, l) => t + l.atRiskByOthers, 0n);
-  const qualified = good.filter((l) => l.qualified).length;
-  const short = good.length - qualified;
+  // Borrowing on Tydro and repaying at once costs nothing, so only loans held a week count as money at risk.
+  const delegated = tydro.filter((l) => l.closedAt !== null && l.start > lastDefault && l.principal >= CREDIT_RULES.minDraw && !same(l.agent, l.delegator));
+  const mine = delegated.filter((l) => same(l.agent, wallet));
+  const held = mine.filter((l) => l.qualified);
+
+  const atRisk = good.reduce((t, l) => t + l.atRiskByOthers, 0n) + held.reduce((t, l) => t + l.principal, 0n);
+  const qualified = good.filter((l) => l.qualified).length + held.length;
+  const short = good.length + mine.length - qualified;
   const line = lines.get(wallet.toLowerCase());
   const backed = line?.sponsor && !line.stopped && !same(line.sponsor, line.owner) && !same(line.sponsor, line.agent) ? line.limit : 0n;
   const first = firstLine.get(wallet.toLowerCase());
   const days = first === undefined ? 0 : Math.max(0, Math.floor((nowSeconds - first) / DAY));
   const vouched = all.filter((l) => l.sponsor && same(l.sponsor, wallet) && !same(l.owner, wallet) && !same(l.agent, wallet) && l.status !== "open");
-  const covered = vouched.reduce((t, l) => t + l.principal, 0n);
+  const backedOnTydro = tydro.filter((l) => l.qualified && same(l.delegator, wallet) && !same(l.agent, wallet));
+  const covered = [...vouched, ...backedOnTydro].reduce((t, l) => t + l.principal, 0n);
 
   const components: CreditScoreComponent[] = [
     { key: "capital_at_risk", label: "Repaid with others’ money at risk", max: 300, points: scale(atRisk, FULL_AMOUNT, 300),

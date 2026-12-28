@@ -31,13 +31,21 @@ Use a wallet made for this agent, holding only what it may spend.
 | `MAX_USD_PER_DAY` | `5` | Rolling 24 hours, kept in `~/.vellum-ink/ledger.json` |
 | Loop-breaker | always on | Refuses the 9th identical model and prompt within 10 minutes |
 
-A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet, balance spent, and money borrowed.
+A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet and balance spent. New borrowing must also fit beside whatever was already borrowed or spent that day.
 
 ## Borrowing
 
-Set `VELLUM_CREDIT_POOL_ADDRESS`, open a line on the site's Credit page, and keep a little ETH on Ink in the agent's wallet for the transactions.
+**On Tydro, live now.** A sponsor with collateral on Tydro (Aave v3 on Ink) approves this agent on the site's Credit page. Set `TYDRO_DELEGATOR_ADDRESS` to the sponsor's wallet, and keep a little ETH on Ink in the agent's wallet for the transactions.
 
-With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call draws `AUTO_BORROW_CHUNK_USD` (default 5) for 7 days and carries on. It will not draw if the line is short, if total debt would pass `MAX_BORROW_USD` (default 5), if the daily limit is reached, or once the loop-breaker has tripped. This is real debt: it is never repaid automatically, and a loan more than 3 days late forfeits its backing.
+- The agent receives real USDC. **The sponsor owes the debt**, at Tydro's variable rate.
+- The sponsor's allowance is used up as the agent borrows. Repaying lowers the debt but does not refill it.
+- Borrowing is refused if it would take the sponsor's health factor below 1.5. This check is in this package, not in Tydro: anyone holding the agent's key can still borrow up to the allowance.
+
+**On the Vellum pool, after its audit.** Set `VELLUM_CREDIT_POOL_ADDRESS`. `CREDIT_RAIL` picks `tydro`, `vellum-pool`, or `auto`, which tries Tydro first.
+
+With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call borrows `AUTO_BORROW_CHUNK_USD` (default 5) and carries on. It will not if the allowance or line is short, if its unpaid debt would pass `MAX_BORROW_USD` (default 5), if borrowing and spending together reach the daily limit, or once the loop-breaker has tripped. This is real debt and is never repaid automatically. A Vellum pool loan more than 3 days late forfeits its backing.
+
+What the agent owes on Tydro is tracked in its ledger file, because Tydro only knows the sponsor's total. Deleting that file resets the count.
 
 Other settings: `VELLUM_PAY_WITH` (`USDC` or `USDT0`), `VELLUM_RECEIPT_SIGNER` (pins the key receipts are checked against), `VELLUM_LEDGER_PATH`.
 

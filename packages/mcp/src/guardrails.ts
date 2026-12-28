@@ -19,18 +19,20 @@ export class GuardrailError extends Error {}
 const ledgerSchema = z.object({
   spends: z.array(z.object({ id: z.string(), amount: z.string().regex(/^\d+$/), at: z.number(), expires: z.number(), kind: z.enum(["wallet", "balance", "borrow"]).default("wallet") })),
   calls: z.array(z.object({ hash: z.string(), at: z.number() })),
+  /** What this agent borrowed on Tydro and has not repaid, by sponsor. Tydro itself only knows the sponsor's total. */
+  tydro: z.record(z.string(), z.string().regex(/^\d+$/)).default({}),
 });
 
 /** Spend and repeat limits, kept on disk so that restarting the agent does not reset them. */
 export class Guardrails {
   constructor(readonly limits: Limits, private readonly file: string, private readonly now: () => number = Date.now) {}
 
-  private read() {
+  private read(): z.output<typeof ledgerSchema> {
     let text: string;
     try {
       text = readFileSync(this.file, "utf8");
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { spends: [], calls: [] };
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { spends: [], calls: [], tydro: {} };
       throw e;
     }
     const parsed = ledgerSchema.safeParse(tryJson(text));
@@ -40,6 +42,7 @@ export class Guardrails {
     return {
       spends: parsed.data.spends.filter((s) => s.expires > now),
       calls: parsed.data.calls.filter((c) => c.at > now - LOOP_WINDOW_MS),
+      tydro: parsed.data.tydro,
     };
   }
   private write(ledger: z.output<typeof ledgerSchema>) {
@@ -63,6 +66,31 @@ export class Guardrails {
   reserve(id: string, amount: bigint, kind: "wallet" | "balance" = "wallet"): void {
     if (amount > this.limits.maxPerCall) throw new GuardrailError(`Quote of $${formatAtomic(amount)} is over MAX_USD_PER_CALL ($${formatAtomic(this.limits.maxPerCall)}).`);
     this.book(id, amount, kind, "This call");
+  }
+
+  /**
+   * What may still be borrowed today. Borrowing shares MAX_USD_PER_DAY with spending: a draw must fit beside
+   * whatever was already borrowed or spent, whichever is larger, so borrowed money is not counted again as it is used.
+   */
+  borrowLeft(): bigint {
+    const { spends } = this.read();
+    const [borrowed, spent] = [sum(spends, "borrow"), sum(spends, "wallet") + sum(spends, "balance")];
+    const used = borrowed > spent ? borrowed : spent;
+    return this.limits.maxPerDay > used ? this.limits.maxPerDay - used : 0n;
+  }
+  bookDraw(id: string, amount: bigint): void {
+    const left = this.borrowLeft();
+    if (amount > left) throw new GuardrailError(`This draw would pass MAX_USD_PER_DAY: $${formatAtomic(left)} of $${formatAtomic(this.limits.maxPerDay)} is left for spending and borrowing, and it needs $${formatAtomic(amount)}.`);
+    this.book(id, amount, "borrow", "This draw");
+  }
+
+  tydroDebt(delegator: string): bigint { return BigInt(this.read().tydro[delegator.toLowerCase()] ?? "0"); }
+  /** Adds a draw, or takes off a repayment. Anything repaid beyond the principal was interest. */
+  changeTydroDebt(delegator: string, by: bigint): void {
+    const ledger = this.read();
+    const next = BigInt(ledger.tydro[delegator.toLowerCase()] ?? "0") + by;
+    ledger.tydro[delegator.toLowerCase()] = (next > 0n ? next : 0n).toString();
+    this.write(ledger);
   }
 
   /** Books a top-up or a draw. These are larger than a call, so only the daily limit applies. */

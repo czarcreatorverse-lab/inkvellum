@@ -1,4 +1,4 @@
-import type { AgentCredit, PoolCredit } from "@vellum-ink/config";
+import type { AgentCreditReply, PoolCreditReply } from "@vellum-ink/config";
 import { askGateway } from "./site";
 
 async function get<T>(path: string): Promise<T> {
@@ -7,8 +7,18 @@ async function get<T>(path: string): Promise<T> {
   if (!res.ok || !body) throw new Error(body?.error?.message ?? `The gateway returned an error (${res.status}).`);
   return body;
 }
-export const getAgentCredit = (address: string) => get<AgentCredit>(`/v1/credit/agent/${address}`);
-export const getPoolCredit = () => get<PoolCredit>("/v1/credit/pool");
+export const getAgentCredit = (address: string) => get<AgentCreditReply>(`/v1/credit/agent/${address}`);
+/** The same, for the parts of the page that need the Vellum pool to be live. */
+export async function getPoolLine(address: string) {
+  const reply = await getAgentCredit(address);
+  if (reply.mode !== "vellum-pool") throw new Error("The gateway has no Vellum pool yet.");
+  return reply;
+}
+export async function getPoolCredit() {
+  const reply = await get<PoolCreditReply>("/v1/credit/pool");
+  if (reply.mode !== "vellum-pool") throw new Error("The gateway has no Vellum pool yet.");
+  return reply;
+}
 
 export async function postSponsorRequest(body: { agent: string; limit_units: string; signature: string }): Promise<void> {
   const res = await askGateway("/v1/credit/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

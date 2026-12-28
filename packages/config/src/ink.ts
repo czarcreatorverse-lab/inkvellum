@@ -49,6 +49,9 @@ export function findAsset(address: string): PaymentAsset | undefined {
 }
 
 export const TYDRO_POOL: Address = "0x2816cf15F6d2A220E789aA011D5EE4eB6c47FEbA";
+/** Both name TYDRO_POOL as their pool and native USDC as their asset, checked onchain. */
+export const TYDRO_AUSDC: Address = "0x70A38B0c90441e991346B7A0Cd98C8528dD1c234";
+export const TYDRO_VARIABLE_DEBT_USDC: Address = "0x305c03f74DBb8C6052b7667AaBEE21dC7c1f0B29";
 export const INKGENTIC_DIRECTORY: Address = "0x9507558d7390C5eE74515531c9945140466ef67D";
 
 export const explorerTx = (hash: string) => `${INK_EXPLORER_URL}/tx/${hash}`;

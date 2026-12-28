@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse,
+  DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, readBorrowApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse,
 } from "@vellum-ink/config";
 import { createPublicClient, fallback, http, parseAbi } from "viem";
 import { GATEWAY_URL, HAS_GATEWAY } from "./site";
@@ -28,9 +28,14 @@ export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntr
 
 export interface Market { symbol: string; apr: number; roomUsd: number | null; /** So close to its supply cap that ordinary deposits fail. */ full: boolean }
 
+const inkClient = () => createPublicClient({ chain: ink, batch: { multicall: true }, transport: fallback(ink.rpcUrls.default.http.map((u) => http(u, { timeout: 6_000, fetchOptions: { next: { revalidate: 60 } } as RequestInit }))) });
+
+/** What Tydro charges to borrow USDC now. Null if Ink cannot be read. */
+export const getBorrowApr = () => readBorrowApr(inkClient()).catch(() => null);
+
 /** Current Tydro supply rates, and how much more each market will accept. Null if Ink cannot be read. */
 export async function getMarkets(): Promise<Market[] | null> {
-  const client = createPublicClient({ chain: ink, batch: { multicall: true }, transport: fallback(ink.rpcUrls.default.http.map((u) => http(u, { timeout: 6_000, fetchOptions: { next: { revalidate: 60 } } as RequestInit }))) });
+  const client = inkClient();
   try {
     return await Promise.all(PAYMENT_ASSETS.map(async (asset) => {
       const reserve = await client.readContract({ address: TYDRO_POOL, abi: tydroPoolAbi, functionName: "getReserveData", args: [asset.address] });
