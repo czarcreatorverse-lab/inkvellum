@@ -27,8 +27,11 @@ const UNCONFIGURED_PAY_TO: Address = "0x000000000000000000000000000000000000dEaD
 
 export interface Deps { env: Env; store: Store; catalog: Catalog; client: InkClient; facilitators: Facilitator[]; indexer?: Indexer; fetcher?: typeof fetch }
 
-/** How a running call will be paid for. */
-type Funding = { kind: "x402"; payment: Payment } | { kind: "credit"; id: string; payer: Address; held: bigint };
+/** A wallet that took its money away this often in a day must wait before its next call. */
+const MAX_UNPAID = 3;
+
+/** How a running call will be paid for. `landed` is set when the payment is on Ink already. */
+type Funding = { kind: "x402"; payment: Payment; landed: Hex | null } | { kind: "credit"; id: string; payer: Address; held: bigint };
 
 interface Call { req: ChatRequest; model: ModelSpec; pricing: ModelPricing; spreadBps: number; funding: Funding; promptEstimate: number }
 
@@ -50,7 +53,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
   }));
   app.onError((e, c) => {
     console.error("[gateway]", e);
-    return c.json(errorBody("Internal error. You were not charged.", "server_error"), 500);
+    return c.json(errorBody("Internal error. Check your wallet before you pay again, because a payment may have gone through.", "server_error"), 500);
   });
   app.notFound((c) => c.json(errorBody("Not found", "invalid_request_error"), 404));
 
@@ -62,7 +65,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     name: BRAND.name,
     description: "Pay-per-call AI inference on Ink. OpenAI-compatible, no signup.",
     website: env.NEXT_PUBLIC_SITE_URL,
-    documentation: `${env.NEXT_PUBLIC_SITE_URL}/integrations`,
+    documentation: `${env.NEXT_PUBLIC_SITE_URL}/docs`,
     network: INK_NETWORK,
     chainId: INK_CHAIN_ID,
     payTo: env.PAY_TO_ADDRESS ?? null,
@@ -114,7 +117,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     };
     const spreadFor = async (wallet?: Address) => ((await isHolder(wallet)) ? HOLDER_SPREAD_BPS : env.SPREAD_BPS);
 
-    const quote = async (error: string, wallet?: Address) => {
+    const quote = async (error: string, wallet?: Address, extra: Record<string, unknown> = {}) => {
       const [spreadBps, credit, prepaid] = await Promise.all([spreadFor(wallet), lines.hint(wallet), wallet ? store.creditBalance(wallet) : 0n]);
       const amount = walletPriceFor(model.pricing, spreadBps);
       const body = buildPaymentRequired({
@@ -123,7 +126,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
           vellum: {
             model: model.id, maxAmountUsd: formatAtomic(amount), maxFromBalanceUsd: formatAtomic(priceFor(model.pricing, spreadBps)), spreadBps, boundTokens: bound,
             ...(prepaid > 0n ? { prepaidBalanceUsd: formatAtomic(prepaid) } : {}),
-            quoteExpiresAt: new Date(Date.now() + QUOTE_TTL_MS).toISOString(), facilitators: env.INK_FACILITATOR_URL ?? [], receiptSigner: signer.address,
+            quoteExpiresAt: new Date(Date.now() + QUOTE_TTL_MS).toISOString(), facilitators: env.INK_FACILITATOR_URL ?? [], receiptSigner: signer.address, ...extra,
           },
           ...(credit ? { vellum_credit: credit } : {}),
         },
@@ -177,13 +180,16 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       pricing = covered;
 
       // A streamed answer cannot be withheld, so wallets that recently failed to pay for one must use non-streaming calls.
-      if (req.stream && (await store.hasRecentUnpaid(payment.payer))) return c.json(errorBody("Streaming is paused for this wallet after an unpaid call. Use stream: false.", "payment_error"), 403);
+      const unpaid = await store.recentUnpaid(payment.payer);
+      if (unpaid >= MAX_UNPAID) return c.json(errorBody("This wallet's payments failed too often today. Try again tomorrow.", "payment_error"), 403);
+      if (req.stream && unpaid > 0) return c.json(errorBody("Streaming is paused for this wallet after an unpaid call. Use stream: false.", "payment_error"), 403);
       if (!(await store.reservePayment({ id: payment.id, payer: payment.payer, asset: payment.asset.address, amount: payment.amount }))) {
         return c.json(errorBody("This payment was already used", "payment_error"), 409);
       }
+      let landed: Hex | null;
       try {
-        await processor.verify(payment);
-        if (!(await processor.coversPending(payment, await store.pendingTotal(payment.payer, payment.asset.address)))) {
+        landed = await processor.accept(payment);
+        if (!landed && !(await processor.coversPending(payment, await store.pendingTotal(payment.payer, payment.asset.address)))) {
           throw new PaymentError("Wallet balance does not cover its calls in progress");
         }
       } catch (e) {
@@ -192,7 +198,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
         if (e instanceof FacilitatorsDown) return c.json(errorBody(e.message, "server_error"), 503);
         throw e;
       }
-      funding = { kind: "x402", payment };
+      funding = { kind: "x402", payment, landed };
     }
 
     const call: Call = { req, model, pricing, spreadBps, funding, promptEstimate: bound.prompt };
@@ -201,19 +207,24 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       result = await callUpstream(routes, req, bound.completion, env.UPSTREAM_TIMEOUT_MS, fetcher);
     } catch (e) {
       await cancel(funding);
-      if (e instanceof UpstreamError) return c.json(errorBody(e.message, e.status === 400 ? "invalid_request_error" : "server_error"), e.status);
+      if (e instanceof UpstreamError) return c.json(errorBody(`${e.message} ${afterFailure(funding)}`, e.status === 400 ? "invalid_request_error" : "server_error"), e.status);
       throw e;
     }
     if (result.stream) return streamAnswer(call, result.chunks, result.attempts);
 
     const usage = readUsage(result.body);
     const settled = await finalize(call, usage, JSON.stringify(result.body.choices), result.attempts, randomUUID());
-    if (!settled) return quote("Payment could not be settled, so the answer was withheld. You were not charged.", fundingPayer(funding));
+    if (!settled) return quote("Payment could not be confirmed, so the answer was withheld. If it still reaches Ink, send the same payment again within 10 minutes to use it.", fundingPayer(funding), { paymentMayLand: true });
     setReceiptHeaders(c, settled);
     return c.json({ ...result.body, model: model.id });
   });
 
   const fundingPayer = (f: Funding) => (f.kind === "x402" ? f.payment.payer : f.payer);
+
+  const afterFailure = (f: Funding) =>
+    (f.kind === "x402" && f.landed ? "Your payment is on Ink and has not been used: send it again within 10 minutes." : "You were not charged.");
+  /** For bookkeeping once the money has moved: a storage hiccup must not cost the caller their answer. */
+  const tryTo = (what: string, work: Promise<unknown>) => work.catch((e) => console.error(`[gateway] could not ${what}:`, e));
 
   async function cancel(f: Funding): Promise<void> {
     if (f.kind === "credit") await store.returnCredit(f.payer, f.held);
@@ -232,20 +243,23 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
 
     if (funding.kind === "x402") {
       const { payment } = funding;
-      txHash = await processor.settle(payment);
+      txHash = funding.landed ?? (await processor.settle(payment));
       if (!txHash) {
         // A streamed answer is already out; otherwise the caller withholds it.
         if (call.req.stream) await store.markPayment(payment.id, "unpaid");
-        else await store.releasePayment(payment.id);
+        else {
+          if (await processor.payerAtFault(payment)) await store.recordFailed({ payer: payment.payer, asset: payment.asset.address, amount: payment.amount });
+          await store.releasePayment(payment.id);
+        }
         return null;
       }
       charged = payment.amount;
-      await store.markPayment(payment.id, "settled");
+      await tryTo(`mark ${payment.id} settled`, store.markPayment(payment.id, "settled"));
       paymentResponse = encodePaymentResponseHeader({ success: true, transaction: txHash, network: INK_NETWORK, payer: payment.payer, amount: charged.toString() });
     } else {
       charged = metered < funding.held ? metered : funding.held;
-      if (funding.held > charged) await store.returnCredit(funding.payer, funding.held - charged);
-      await store.markPayment(funding.id, "settled");
+      if (funding.held > charged) await tryTo(`return ${formatAtomic(funding.held - charged)} to ${funding.payer}`, store.returnCredit(funding.payer, funding.held - charged));
+      await tryTo(`mark ${funding.id} settled`, store.markPayment(funding.id, "settled"));
     }
 
     const body: ReceiptBody = {
@@ -256,8 +270,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       failover_attempts: attempts, timestamp_utc: new Date().toISOString(), signer: signer.address,
     };
     const receipt: InferenceReceipt = { ...body, signature: await signer.signMessage({ message: receiptMessage(body) }) };
-    // The money has moved, so a storage hiccup must not cost the caller their answer.
-    await store.saveReceipt(receipt, charged).catch((e) => console.error(`[gateway] could not store receipt ${receiptId}:`, e));
+    await tryTo(`store receipt ${receiptId}`, store.saveReceipt(receipt, charged));
     return { receipt, paymentResponse };
   }
 
@@ -293,7 +306,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
           } catch (e) {
             console.warn(`[gateway] stream failed: ${(e as Error).message}`);
             await cancel(call.funding);
-            send(`data: ${JSON.stringify(errorBody("The provider failed mid-answer. You were not charged.", "server_error"))}\n\n`);
+            send(`data: ${JSON.stringify(errorBody(`The provider failed mid-answer. ${afterFailure(call.funding)}`, "server_error"))}\n\n`);
             return;
           }
           const settled = await finalize(call, usage, output, attempts, receiptId);

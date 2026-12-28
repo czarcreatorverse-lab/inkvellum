@@ -12,7 +12,8 @@ it("runs the same store on Postgres", async () => {
   expect([await store.reservePayment(p), await store.reservePayment(p)]).toEqual([true, false]);
   expect(await store.pendingTotal("0xa", "0xb")).toBe(5n);
   await store.markPayment("a", "unpaid");
-  expect(await store.hasRecentUnpaid("0xA")).toBe(true);
+  await store.recordFailed({ payer: "0xA", asset: "0xB", amount: 5n });
+  expect(await store.recentUnpaid("0xa")).toBe(2);
   expect([await store.deposit("e", "0xA", 10n, "yield"), await store.deposit("e", "0xA", 10n, "yield")]).toEqual([true, false]);
   expect([await store.takeCredit("0xA", 11n), await store.takeCredit("0xA", 4n)]).toEqual([false, true]);
   await store.returnCredit("0xA", 1n);

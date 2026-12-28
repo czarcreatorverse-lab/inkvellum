@@ -25,6 +25,15 @@ describe("estimateTokens", () => {
     expect(estimateTokens("9f86d081884c7d659a2feaa0c55ad015")).toBeGreaterThanOrEqual(18);
     expect(estimateTokens("你好世界")).toBeGreaterThanOrEqual(4);
   });
+  it("lets no character through for free", () => {
+    for (let c = 0; c < 0x3000; c++) {
+      if (c === 32) continue; // a single space belongs to the word after it
+      const text = String.fromCharCode(c).repeat(100);
+      if (estimateTokens(text) < 20) throw new Error(`U+${c.toString(16)} counts for ${estimateTokens(text)}`);
+    }
+    expect(estimateTokens("1 ".repeat(100))).toBeGreaterThanOrEqual(199);
+    expect(estimateTokens("xqzjvkwpbt".repeat(20))).toBeGreaterThanOrEqual(100);
+  });
   it("is linear on hostile input", () => {
     const start = Date.now();
     estimateTokens("a".repeat(2_000_000) + "🙂".repeat(100_000));

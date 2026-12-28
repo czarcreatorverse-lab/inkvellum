@@ -1,14 +1,15 @@
+import { randomUUID } from "node:crypto";
 import type { InferenceReceipt, PoolEvent, ProtocolStats, UsageCounts } from "@vellum-ink/config";
 import { formatAtomic } from "@vellum-ink/config";
 import Database from "better-sqlite3";
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { drizzle as drizzleSqlite, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { postgresDdl, postgresTables, sqliteDdl, sqliteTables, type CreditSource, type PaymentStatus } from "./schema";
 
-/** Longer than any call can run, so an older `pending` row belongs to a process that died. */
-const STALE_MS = 15 * 60_000;
+/** Longer than any call can run, so an older `pending` row belongs to a process that died. Also longer than a settled payment can still be claimed. */
+const STALE_MS = 30 * 60_000;
 const DAY_MS = 86_400_000;
 
 // Both dialects share the query-builder calls used here, so the store is typed once, against SQLite.
@@ -42,12 +43,19 @@ export class Store {
     ));
     return BigInt(row?.total ?? 0);
   }
-  async hasRecentUnpaid(payer: string): Promise<boolean> {
+  /** Counts an answer that was withheld because the payer took the money away. */
+  async recordFailed(p: { payer: string; asset: string; amount: bigint }): Promise<void> {
+    await this.db.insert(this.t.payments).values({
+      id: `failed:${randomUUID()}`, payer: p.payer.toLowerCase(), asset: p.asset.toLowerCase(), amount: Number(p.amount), status: "failed", createdAt: Date.now(),
+    });
+  }
+  /** Calls in the last day that this wallet had answered but did not pay for. */
+  async recentUnpaid(payer: string): Promise<number> {
     const { payments } = this.t;
-    const rows = await this.db.select({ id: payments.id }).from(payments).where(and(
-      eq(payments.payer, payer.toLowerCase()), eq(payments.status, "unpaid"), gte(payments.createdAt, Date.now() - DAY_MS),
-    )).limit(1);
-    return rows.length > 0;
+    const [row] = await this.db.select({ n: sql<string | number>`count(*)` }).from(payments).where(and(
+      eq(payments.payer, payer.toLowerCase()), inArray(payments.status, ["unpaid", "failed"]), gte(payments.createdAt, Date.now() - DAY_MS),
+    ));
+    return Number(row?.n ?? 0);
   }
 
   async saveReceipt(receipt: InferenceReceipt, charged: bigint): Promise<void> {
@@ -140,10 +148,17 @@ export class Store {
   }
 }
 
+/** The pool replaces a connection that drops while idle, but it reports that as an error, which would otherwise end the process. */
+export function createPool(url: string): pg.Pool {
+  const pool = new pg.Pool({ connectionString: url });
+  pool.on("error", (e) => console.warn(`[gateway] an idle database connection dropped: ${e.message}`));
+  return pool;
+}
+
 /** `postgres://…` uses Postgres; `file:./path.db` or `:memory:` uses SQLite. */
 export async function openStore(url: string): Promise<Store> {
   if (/^postgres(ql)?:/.test(url)) {
-    const pool = new pg.Pool({ connectionString: url });
+    const pool = createPool(url);
     for (const statement of postgresDdl) await pool.query(statement);
     return new Store(drizzlePg(pool) as unknown as Db, postgresTables as unknown as Tables, () => pool.end());
   }

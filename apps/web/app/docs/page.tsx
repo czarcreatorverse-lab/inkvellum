@@ -174,7 +174,7 @@ export default function Docs() {
             <Terms rows={[
               ["400", "The request is not valid, or is too long for the model."],
               ["402", "Payment is needed, or the one sent was not accepted. Sign the new quote and try again."],
-              ["403", "Streaming is paused for this wallet after an unpaid stream. Send stream: false."],
+              ["403", "Streaming is paused for a day after a call this wallet did not pay for: send stream: false. After three, all its calls are paused."],
               ["404", "There is no such model, receipt or page."],
               ["409", "This payment was already used. Sign a new one."],
               ["413", "The request is over 4 MB."],

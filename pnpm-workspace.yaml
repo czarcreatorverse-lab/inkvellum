@@ -2,6 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
   - "contracts"
+# Next.js pins a PostCSS with known security problems.
+overrides:
+  "next>postcss": "^8.5.23"
 allowBuilds:
   better-sqlite3: true
   esbuild: true

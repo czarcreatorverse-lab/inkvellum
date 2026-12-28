@@ -4,7 +4,8 @@ import type { PaymentRequired } from "@x402/core/types";
 import { privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toPricing } from "../src/catalog";
-import { answer, chat, PAY_TO, payer, setup, sign, sse, TX, VLM } from "./helpers";
+import { createPool } from "../src/store";
+import { answer, chat, land, PAY_TO, payer, setup, sign, sse, TX, VLM } from "./helpers";
 
 vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -56,6 +57,13 @@ describe("quotes", () => {
     expect(normal / holder).toBeCloseTo(1.08, 3);
     await quoteFor(big, { "x-payer-address": payer.address });
     expect(t.client.readContract.mock.calls.filter(([a]) => a.address === VLM)).toHaveLength(1);
+  });
+  it("prices every field it sends to the provider, and refuses oversized labels", async () => {
+    const tokens = async (message: object) => ((await quoteFor({ ...chat, messages: [message] })).extensions!.vellum as { boundTokens: { prompt: number } }).boundTokens.prompt;
+    const base = await tokens({ role: "user", content: "hi" });
+    expect(await tokens({ role: "user", content: "hi", name: "n1".repeat(100) })).toBeGreaterThan(base + 100);
+    expect(await tokens({ role: "tool", content: "hi", tool_call_id: "n1".repeat(100) })).toBeGreaterThan(base + 100);
+    for (const extra of [{ messages: [{ role: "user", content: "hi", name: "n".repeat(257) }] }, { stop: "n".repeat(257) }, { reasoning_effort: "n".repeat(257) }]) expect((await t.post({ ...chat, ...extra })).status).toBe(400);
   });
   it("rejects bad requests before quoting", async () => {
     expect((await t.post("{")).status).toBe(400);
@@ -171,8 +179,54 @@ describe("failure never charges", () => {
   });
   it("finds a transfer that landed after the facilitator timed out", async () => {
     t.facilitator.settle.mockRejectedValue(new Error("timeout"));
-    t.client.getLogs.mockResolvedValue([{ transactionHash: TX }]);
-    expect(JSON.parse((await paid()).headers.get("x-inference-receipt")!).tx_hash).toBe(TX);
+    const header = await sign(await quoteFor());
+    land(t, header);
+    expect(JSON.parse((await t.post(chat, { "payment-signature": header })).headers.get("x-inference-receipt")!).tx_hash).toBe(TX);
+  });
+  it.each([["someone else", { to: VLM }], ["us, but for less", { value: 1n }]])("is not fooled by the same nonce spent on a transfer to %s", async (_n, over) => {
+    t.facilitator.settle.mockRejectedValue(new Error("authorization is used"));
+    const header = await sign(await quoteFor());
+    land(t, header, over);
+    const res = await t.post(chat, { "payment-signature": header });
+    expect(res.status).toBe(402);
+    expect(res.headers.get("x-inference-receipt")).toBeNull();
+    expect(await res.text()).not.toContain('"hi"');
+  });
+  it("answers once for a payment that confirmed late, even close to its expiry", async () => {
+    t.facilitator.settle.mockRejectedValue(new Error("timeout"));
+    const header = { "payment-signature": await sign(await quoteFor()) };
+    const first = await t.post(chat, header);
+    expect(await first.json()).toMatchObject({ error: expect.stringContaining("send the same payment again"), extensions: { vellum: { paymentMayLand: true } } });
+    t.facilitator.verify.mockResolvedValue({ isValid: false, invalidReason: "authorization is used" });
+    land(t, header["payment-signature"]);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 400_000 });
+    try {
+      t.upstream.mockImplementationOnce(async () => Response.json({ error: { message: "bad tool" } }, { status: 400 }));
+      expect(await (await t.post(chat, header)).text()).toContain("has not been used");
+      expect((await t.post(chat, header)).status).toBe(200);
+      expect((await t.post(chat, header)).status).toBe(409);
+    } finally { vi.useRealTimers(); }
+    expect(t.facilitator.settle).toHaveBeenCalledTimes(1);
+  });
+  it("still answers if the database fails after the money moved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(t.store, "markPayment").mockRejectedValue(new Error("db down"));
+    const res = await paid();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-inference-receipt")).toContain(TX);
+  });
+  it("stops a wallet that keeps taking its money away, but not one hit by our own outage", async () => {
+    t.facilitator.settle.mockResolvedValue({ success: false, transaction: "", network: "eip155:57073" });
+    for (let i = 0; i < 4; i++) expect((await paid()).status).toBe(402);
+    t.balances.stable = 1n;
+    for (let i = 0; i < 3; i++) expect((await paid()).status).toBe(402);
+    expect((await paid()).status).toBe(403);
+    expect(t.upstream).toHaveBeenCalledTimes(7);
+  });
+  it("survives an idle database connection dropping", async () => {
+    const pool = createPool("postgres://x@127.0.0.1:1/x");
+    expect(() => pool.emit("error", new Error("terminated"), {} as never)).not.toThrow();
+    await pool.end();
   });
   it("returns 503 when no facilitator answers", async () => {
     t.facilitator.verify.mockRejectedValue(new Error("down"));

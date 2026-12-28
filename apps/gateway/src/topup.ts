@@ -29,10 +29,10 @@ export function mountTopUps(app: Hono, { env, store, processor, payTo, canCharge
     const amount = parseUnits(parsed.data.amount_usd, 6);
     if (amount < MIN_TOPUP || amount > max) return c.json(error(`Top up between $1 and $${env.PREPAID_MAX_USD}`), 400);
 
-    const quote = (reason: string) => {
+    const quote = (reason: string, extra: Record<string, unknown> = {}) => {
       const required = buildPaymentRequired({
         url: `${env.GATEWAY_PUBLIC_URL}/v1/credits/topup`, amount, payTo, error: reason, description: `$${formatAtomic(amount)} of prepaid Vellum Ink inference`,
-        extensions: { vellum: { maxAmountUsd: formatAtomic(amount), maxPrepaidUsd: formatAtomic(max) } },
+        extensions: { vellum: { maxAmountUsd: formatAtomic(amount), maxPrepaidUsd: formatAtomic(max), ...extra } },
       });
       return c.json(required, 402, { "PAYMENT-REQUIRED": encodePaymentRequiredHeader(required), "Cache-Control": "no-store" });
     };
@@ -49,21 +49,16 @@ export function mountTopUps(app: Hono, { env, store, processor, payTo, canCharge
 
     let tx: Hex | null;
     try {
-      await processor.verify(payment);
-      tx = await processor.settle(payment);
+      tx = (await processor.accept(payment)) ?? (await processor.settle(payment));
     } catch (e) {
-      // An earlier attempt may have moved the money and then lost its answer. Honour it.
-      tx = e instanceof PaymentError ? await processor.findSettlement(payment) : null;
-      if (!tx) {
-        await store.releasePayment(payment.id);
-        if (e instanceof PaymentError) return quote(e.message);
-        if (e instanceof FacilitatorsDown) return c.json(error(e.message, "server_error"), 503);
-        throw e;
-      }
+      await store.releasePayment(payment.id);
+      if (e instanceof PaymentError) return quote(e.message);
+      if (e instanceof FacilitatorsDown) return c.json(error(e.message, "server_error"), 503);
+      throw e;
     }
     if (!tx) {
       await store.releasePayment(payment.id);
-      return quote("The payment could not be settled. If it reaches the chain later, send the same payment again to claim it.");
+      return quote("The payment could not be settled. If it reaches the chain later, send the same payment again within 10 minutes to claim it.", { paymentMayLand: true });
     }
     return credit(c, payment, amount, tx);
   });
@@ -75,7 +70,7 @@ export function mountTopUps(app: Hono, { env, store, processor, payTo, canCharge
     } catch (e) {
       console.error(`[gateway] PAID BUT NOT CREDITED: ${payment.payer} ${formatAtomic(amount)} ${tx}`, e);
       await store.releasePayment(payment.id).catch(() => {}); // so that sending it again claims the credit
-      return c.json(error(`Your payment settled (${tx}) but could not be recorded. Send the same payment again within 5 minutes, or keep that transaction hash.`, "server_error"), 500);
+      return c.json(error(`Your payment settled (${tx}) but could not be recorded. Send the same payment again within 10 minutes, or keep that transaction hash.`, "server_error"), 500);
     }
     c.header("PAYMENT-RESPONSE", encodePaymentResponseHeader({ success: true, transaction: tx, network: INK_NETWORK, payer: payment.payer, amount: amount.toString() }));
     return c.json({ address: payment.payer, credited_usd: formatAtomic(amount), balance_usd: formatAtomic(await store.creditBalance(payment.payer)), tx_hash: tx });

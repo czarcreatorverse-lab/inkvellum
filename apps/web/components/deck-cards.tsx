@@ -62,7 +62,7 @@ const cards = ({ spreadBps, minCharge, supplyApr, borrowApr }: DeckFigures): Car
   },
   {
     title: "Credit Lines", line: "Auto-borrow on HTTP 402", href: "/credit", skin: "border-violet/30 bg-[#171522] text-white",
-    top: <><Tag className="-ml-1 rounded-full bg-violet/20 px-2 py-0.5 text-[#C4B5FD]">05 · Audited</Tag><Icon className="text-[#C4B5FD]"><path d="M12 3l7.5 3v5.5c0 4.4-3 7.8-7.5 9.5-4.5-1.7-7.5-5.1-7.5-9.5V6z" /><path d="M9 12l2.2 2.2 4-4.2" /></Icon></>,
+    top: <><Tag className="-ml-1 rounded-full bg-violet/20 px-2 py-0.5 text-[#C4B5FD]">05 · On Tydro</Tag><Icon className="text-[#C4B5FD]"><path d="M12 3l7.5 3v5.5c0 4.4-3 7.8-7.5 9.5-4.5-1.7-7.5-5.1-7.5-9.5V6z" /><path d="M9 12l2.2 2.2 4-4.2" /></Icon></>,
     middle: (
       <>
         <Metric label="example limit">$500</Metric>

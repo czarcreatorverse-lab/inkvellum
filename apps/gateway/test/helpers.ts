@@ -1,6 +1,6 @@
 import { ink, PAYMENT_ASSETS, TRANSFER_WITH_AUTHORIZATION_TYPES } from "@vellum-ink/config";
 import type { PaymentRequired } from "@x402/core/types";
-import { getAddress, type Hex } from "viem";
+import { encodeAbiParameters, encodeEventTopics, getAddress, parseAbi, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { vi } from "vitest";
 import { createApp } from "../src/app";
@@ -29,7 +29,7 @@ export async function setup(overrides: Record<string, string> = {}) {
     getBlockNumber: vi.fn(async () => 1_000n),
     getLogs: vi.fn(async (_filter?: unknown) => [] as unknown[]),
     getBlock: vi.fn(async ({ blockNumber }: { blockNumber: bigint }) => ({ timestamp: 1_800_000_000n + blockNumber })),
-    getTransactionReceipt: vi.fn(async () => ({ status: "success" })),
+    getTransactionReceipt: vi.fn(async (): Promise<unknown> => ({ status: "success", logs: [] })),
   };
   const facilitator = {
     name: "fake",
@@ -42,6 +42,17 @@ export async function setup(overrides: Record<string, string> = {}) {
   const post = (body: object | string, headers: Record<string, string> = {}) =>
     app.request("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   return { env, store, client, facilitator, upstream, catalog, app, post, balances };
+}
+
+/** Puts a payment on the fake chain: its signature is used, and the next log moves `value` to `to`. */
+export function land(t: Pick<Awaited<ReturnType<typeof setup>>, "client">, header: string, over: { to?: Hex; value?: bigint } = {}) {
+  const { accepted, payload: { authorization: a } } = JSON.parse(Buffer.from(header, "base64").toString());
+  const abi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
+  t.client.getLogs.mockResolvedValue([{ transactionHash: TX, logIndex: 4 }]);
+  t.client.getTransactionReceipt.mockResolvedValue({
+    status: "success",
+    logs: [{ address: accepted.asset, logIndex: 5, topics: encodeEventTopics({ abi, args: { from: a.from, to: over.to ?? a.to } }), data: encodeAbiParameters([{ type: "uint256" }], [over.value ?? BigInt(a.value)]) }],
+  });
 }
 
 export const payer = privateKeyToAccount(generatePrivateKey());
