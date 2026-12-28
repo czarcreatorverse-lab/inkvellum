@@ -8,8 +8,18 @@ import {IAavePool} from "../src/IAavePool.sol";
 import {VellumTydroVault} from "../src/VellumTydroVault.sol";
 import {VellumCreditPool} from "../src/credit/VellumCreditPool.sol";
 
+interface IAaveAdmin {
+    struct ReserveConfigurationMap {
+        uint256 data;
+    }
+
+    function ADDRESSES_PROVIDER() external view returns (address);
+    function getPoolConfigurator() external view returns (address);
+    function getConfiguration(address asset) external view returns (uint256);
+    function setConfiguration(address asset, ReserveConfigurationMap calldata configuration) external;
+}
+
 /// @notice Runs against live Tydro state. Skipped unless INK_FORK_URL is set.
-/// Amounts are small because the USD₮0 market sits close to its supply cap.
 contract InkForkTest is Test {
     using SafeERC20 for IERC20;
 
@@ -27,6 +37,7 @@ contract InkForkTest is Test {
     function test_TydroCreditLine() public {
         _fork();
         address asset = 0x2D270e6886d130D724215A266106e6832161EAEd;
+        _liftSupplyCap(asset);
         IERC20 usdc = IERC20(asset);
         VellumTydroVault vault =
             new VellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
@@ -60,8 +71,18 @@ contract InkForkTest is Test {
         vm.createSelectFork(url);
     }
 
+    /// The live USD₮0 market is often full, which would fail the deposit for reasons unrelated to the vault.
+    /// Clears the cap on the fork only; Aave v3 keeps it in bits 116-151, and 0 means no cap.
+    function _liftSupplyCap(address asset) private {
+        IAaveAdmin pool = IAaveAdmin(address(POOL));
+        uint256 uncapped = pool.getConfiguration(asset) & ~(((uint256(1) << 36) - 1) << 116);
+        vm.prank(IAaveAdmin(pool.ADDRESSES_PROVIDER()).getPoolConfigurator());
+        pool.setConfiguration(asset, IAaveAdmin.ReserveConfigurationMap(uncapped));
+    }
+
     function _roundTrip(address asset) private {
         _fork();
+        _liftSupplyCap(asset);
 
         VellumTydroVault vault =
             new VellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
