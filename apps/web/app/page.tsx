@@ -3,13 +3,13 @@ import { HeroArt } from "@/components/art";
 import { CodeTabs } from "@/components/code";
 import { Deck } from "@/components/deck";
 import { PricingTable } from "@/components/pricing-table";
-import { getCatalog, getMarkets } from "@/lib/data";
+import { getBorrowApr, getCatalog, getMarkets } from "@/lib/data";
 import { CURL, mcpConfig, OPENAI } from "@/lib/snippets";
 
 export const revalidate = 30;
 
 export default async function Home() {
-  const [catalog, markets] = await Promise.all([getCatalog(), getMarkets()]);
+  const [catalog, markets, borrowApr] = await Promise.all([getCatalog(), getMarkets(), getBorrowApr()]);
   return (
     <div className="wrap">
       <section aria-label="Vellum Ink" className="frame grid overflow-hidden md:min-h-[38rem] md:grid-cols-2">
@@ -28,7 +28,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <Deck models={catalog.models} markets={markets} />
+      <Deck models={catalog.models} markets={markets} minCharge={catalog.minCharge} borrowApr={borrowApr} />
 
       <section id="pricing" aria-labelledby="pricing-title" className="mt-16 md:mt-24">
         <h2 id="pricing-title">Pay for the tokens, plus {(catalog.models[0]?.pricing.default_spread_bps ?? 0) / 100}%.</h2>
