@@ -41,6 +41,16 @@ describe("against the real gateway", () => {
     await expect(client.chat(ask())).rejects.toThrow(/AGENT_PRIVATE_KEY/);
     expect(t.facilitator.verify).not.toHaveBeenCalled();
   });
+  it("uses a balance too small for the wallet minimum, and quotes that price", async () => {
+    const client = make();
+    expect((await client.estimate(ask())).max_cost_usd).toBe("0.002000");
+    await t.store.deposit("d", client.address!, 1_000n, "topup"); // $0.001: under the $0.002 minimum, over the call's cost
+    expect(Number((await client.estimate(ask())).max_cost_usd)).toBeLessThan(0.001);
+    const { receipt } = await client.chat(ask());
+    expect(receipt.settlement).toBe("credit");
+    expect(Number(receipt.pricing.charged_usdc)).toBeLessThan(0.001);
+    expect(t.facilitator.settle).not.toHaveBeenCalled();
+  });
   it("rejects a tampered receipt", async () => {
     const client = make();
     const { receipt } = await client.chat(ask());

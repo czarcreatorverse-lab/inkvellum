@@ -17,8 +17,10 @@ const app = createApp({ env, store, catalog, client, facilitators, indexer });
 
 const stopPrices = catalog.start();
 const stopIndexer = indexer.start();
-const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
+const server = serve({ fetch: app.fetch, port: env.PORT, hostname: env.GATEWAY_HOST }, ({ port }) => {
   console.log(`[gateway] http://localhost:${port}  facilitators: ${facilitators.map((f) => f.name).join(", ") || "none"}`);
+  const local = ["127.0.0.1", "localhost", "::1"].includes(env.GATEWAY_HOST);
+  console.log(local ? "[gateway] reachable from this computer only. Set GATEWAY_HOST=0.0.0.0 to accept other devices." : `[gateway] accepting connections on ${env.GATEWAY_HOST}`);
   if (!env.PAY_TO_ADDRESS || !facilitators.length) console.warn("[gateway] quotes work, but paid calls are refused until PAY_TO_ADDRESS and a facilitator are set.");
 });
 

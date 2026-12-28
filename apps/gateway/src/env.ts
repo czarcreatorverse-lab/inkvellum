@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { BRAND, DEFAULT_SPREAD_BPS, INK_RPC_URLS } from "@vellum-ink/config";
-import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { BRAND, DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_RPC_URLS } from "@vellum-ink/config";
+import { getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { z } from "zod";
 
 const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -14,6 +14,8 @@ const urls = list.pipe(z.array(z.url()));
 const schema = z.object({
   NODE_ENV: def(z.string(), "development"),
   PORT: def(z.coerce.number().int(), 8787),
+  /** Address to listen on. The default accepts connections from this computer only. */
+  GATEWAY_HOST: def(z.string(), "127.0.0.1"),
   GATEWAY_PUBLIC_URL: def(z.url(), "http://localhost:8787"),
   NEXT_PUBLIC_SITE_URL: def(z.url(), BRAND.defaultSiteUrl),
   INK_RPC_URL: def(urls, INK_RPC_URLS.join(",")),
@@ -28,6 +30,8 @@ const schema = z.object({
   VLM_HOLDER_THRESHOLD: def(z.string().regex(/^\d+$/, "must be whole tokens"), "10000"),
   VLM_TOKEN_DECIMALS: def(z.coerce.number().int().min(0).max(36), 18),
   SPREAD_BPS: def(z.coerce.number().int().min(0).max(5_000), DEFAULT_SPREAD_BPS),
+  /** Least a wallet-paid call costs, in atomic units. 0 = no minimum. */
+  MIN_CHARGE_USD: def(z.string().regex(/^\d{1,3}(\.\d{1,6})?$/, "must be a dollar amount such as 0.002").transform((v) => parseUnits(v, 6)), DEFAULT_MIN_CHARGE_USD),
 
   OPENROUTER_API_KEY: opt(list),
   OPENAI_API_KEY: opt(list),

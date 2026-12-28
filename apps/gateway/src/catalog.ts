@@ -1,4 +1,4 @@
-import { HOLDER_SPREAD_BPS, MODELS, type CatalogResponse, type ModelPricing, type ModelSpec } from "@vellum-ink/config";
+import { formatAtomic, HOLDER_SPREAD_BPS, MODELS, type CatalogResponse, type ModelPricing, type ModelSpec } from "@vellum-ink/config";
 import { z } from "zod";
 import type { Env } from "./env";
 
@@ -94,6 +94,7 @@ export class Catalog {
     return {
       object: "list",
       prices_updated_at: this.updatedAt ? new Date(this.updatedAt).toISOString() : null,
+      min_wallet_charge_usd: formatAtomic(this.env.MIN_CHARGE_USD),
       data: this.models.map((m) => ({
         id: m.id, object: "model", owned_by: "vellum-ink", name: m.name, tier: m.tier, available: this.available(m),
         context_length: m.contextLength, max_output_tokens: m.maxOutputTokens,

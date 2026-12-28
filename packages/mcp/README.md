@@ -31,7 +31,7 @@ Use a wallet made for this agent, holding only what it may spend.
 | `MAX_USD_PER_DAY` | `5` | Rolling 24 hours, kept in `~/.vellum-ink/ledger.json` |
 | Loop-breaker | always on | Refuses the 9th identical model and prompt within 10 minutes |
 
-A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. A call paid from prepaid credit costs only the tokens it used. The daily limit applies separately to money leaving the wallet, balance spent, and money borrowed.
+A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet, balance spent, and money borrowed.
 
 ## Borrowing
 
