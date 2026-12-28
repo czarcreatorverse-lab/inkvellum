@@ -1,73 +1,32 @@
 "use client";
-import { callCostUsd, creditFee, CREDIT_TERMS, dailyCreditUsd, type CatalogEntry } from "@vellum-ink/config";
+import { callCostUsd, creditFee, CREDIT_TERMS, dailyCreditUsd, DEFAULT_SPREAD_BPS, type CatalogEntry } from "@vellum-ink/config";
 import Link from "next/link";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Market } from "@/lib/data";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { money, VAULTS, CREDIT_POOL, VLM_TOKEN } from "@/lib/site";
 import { useCopy } from "./code";
-import { Pills, tabKeys, Tabs } from "./ui";
+import { DeckCards, EXAMPLE_APR } from "./deck-cards";
+import { Pills, Tabs } from "./ui";
 
-const CARDS = [
-  { title: "x402 Per-Call", skin: "bg-ink text-white" },
-  { title: "Tydro Yield", skin: "bg-violet text-white" },
-  { title: "Credit Lines", skin: "bg-ink-soft text-white" },
-  { title: "$VLM 0% Spread", skin: "bg-violet-tint text-ink" },
-  { title: "Signed Receipts", skin: "border border-rule bg-surface text-ink" },
-] as const;
+const DEMOS = ["$VLM 0% Spread", "Signed Receipts", "x402 Per-Call", "Tydro Yield", "Credit Lines"] as const;
+const X402_DEMO = 2;
 
-export function Deck({ models, markets }: { models: CatalogEntry[]; markets: Market[] | null }) {
-  const [front, setFront] = useState(0);
-  const rail = useRef<HTMLDivElement>(null);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Where the phone rail rests with card i centred, or as near as its ends allow. */
-  const rest = (el: HTMLDivElement, i: number) => {
-    const card = el.children[i] as HTMLElement;
-    return Math.min(el.scrollWidth - el.clientWidth, Math.max(0, card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2));
-  };
-  const select = (i: number) => {
-    setFront(i);
-    // Only the phone rail scrolls; the page itself must not jump.
-    if (rail.current && rail.current.scrollWidth > rail.current.clientWidth) rail.current.scrollTo({ left: rest(rail.current, i), behavior: "smooth" });
-  };
-  /** A swipe brings forward the card it stops on. */
-  const swiped = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      const el = rail.current;
-      if (!el || el.scrollWidth <= el.clientWidth) return;
-      const off = CARDS.map((_, i) => Math.abs(rest(el, i) - el.scrollLeft));
-      setFront((now) => (off[now]! < 4 ? now : off.indexOf(Math.min(...off))));
-    }, 140);
-  };
-  const panels = [<X402 key="x" />, <Tydro key="t" models={models} markets={markets} />, <Credit key="c" />, <Vlm key="v" models={models} />, <Receipts key="r" />];
+export function Deck({ models, markets, minCharge, borrowApr }: { models: CatalogEntry[]; markets: Market[] | null; minCharge: number; borrowApr: number | null }) {
+  const [demo, setDemo] = useState(X402_DEMO);
+  const panels = [<Vlm key="v" models={models} />, <Receipts key="r" />, <X402 key="x" />, <Tydro key="t" models={models} markets={markets} />, <Credit key="c" />];
   return (
     <section aria-labelledby="rails" className="mt-16 md:mt-24">
       <div className="text-center">
         <h2 id="rails" className="text-[clamp(2.25rem,5vw,3.5rem)]">Three rails. Zero signup.</h2>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button type="button" className="button" onClick={() => { select(0); document.getElementById("deck-panel")?.scrollIntoView({ block: "nearest" }); }}>Start with x402</button>
+          <button type="button" className="button" onClick={() => { setDemo(X402_DEMO); document.getElementById("demo-0")?.scrollIntoView({ block: "start" }); }}>Start with x402</button>
           <Link href="/integrations" className="button-ghost">Read /integrations</Link>
         </div>
       </div>
-      <div ref={rail} id="deck" role="tablist" aria-labelledby="rails" data-end={front === CARDS.length - 1 || undefined} onScroll={swiped} className="deck relative mt-6 md:mt-12" onKeyDown={tabKeys("deck", CARDS.length, front, select)}>
-        {CARDS.map(({ title, skin }, i) => {
-          // Cards wrap round, so whichever is in front keeps two on each side.
-          const slot = ((i - front + CARDS.length + 2) % CARDS.length) - 2;
-          return (
-            <button key={title} id={`deck-${i}`} type="button" role="tab" aria-selected={i === front} aria-controls="deck-panel" tabIndex={i === front ? 0 : -1} onClick={() => select(i)}
-              data-side={slot < 0 ? "left" : slot > 0 ? "right" : undefined} className={`deck-card ${skin}`} style={{ "--slot": slot, "--away": Math.abs(slot) } as CSSProperties}>
-              <span className="text-xl leading-tight font-bold tracking-tight">{title}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div role="group" aria-label="Jump to a card" className="mb-4 flex justify-center gap-1.5 md:hidden">
-        {CARDS.map(({ title }, i) => (
-          <button key={title} type="button" aria-label={title} aria-pressed={i === front} onClick={() => select(i)} className={`min-h-11 min-w-11 rounded-full border font-mono text-sm transition-colors ${i === front ? "border-violet bg-violet text-white" : "border-rule bg-surface"}`}>0{i + 1}</button>
-        ))}
-      </div>
-      <div id="deck-panel" role="tabpanel" aria-labelledby={`deck-${front}`} className="frame pad relative z-10 min-h-72">{panels[front]}</div>
+      <DeckCards spreadBps={models[0]?.pricing.default_spread_bps ?? DEFAULT_SPREAD_BPS} minCharge={minCharge} supplyApr={markets?.find((m) => m.symbol === "USDC")?.apr ?? null} borrowApr={borrowApr} />
+      <div className="mt-6 mb-3 lg:mt-10"><Tabs id="demo" label="Try each one" items={DEMOS} value={demo} onChange={setDemo} /></div>
+      <div id="demo-panel" role="tabpanel" aria-labelledby={`demo-${demo}`} className="frame pad min-h-72">{panels[demo]}</div>
     </section>
   );
 }
@@ -109,7 +68,6 @@ function X402() {
   );
 }
 
-const EXAMPLE_APR = 0.03;
 function Tydro({ models, markets }: { models: CatalogEntry[]; markets: Market[] | null }) {
   const [deposit, setDeposit] = useState(10_000);
   const market = markets?.find((m) => m.symbol === "USDC");
@@ -119,7 +77,7 @@ function Tydro({ models, markets }: { models: CatalogEntry[]; markets: Market[] 
   const calls = model ? Math.floor(daily / callCostUsd(model.pricing.wholesale, model.pricing.default_spread_bps)) : 0;
   return (
     <Panel title="Calls your interest would cover" tag={VAULTS.USDC ? undefined : "Post-audit"} note={VAULTS.USDC ? "Your deposit stays yours. Only the interest is spent." : "Deposits open after the vault has been independently audited. Your deposit would stay yours, and only the interest would be spent."}
-      side={<Big label={<>{model?.name} calls a day from {money(daily, daily < 1 ? 4 : 2)} of interest. {market ? `Tydro pays ${(apr * 100).toFixed(2)}% on USDC right now.` : `Live Tydro rates are unavailable, so this uses an example ${EXAMPLE_APR * 100}%.`} <Link href="/yield" className="link">See every model</Link></>}>{calls.toLocaleString("en-US")}</Big>}>
+      side={<Big label={<>{model?.name} calls a day from {money(daily, daily < 1 ? 4 : 2)} of interest. {market ? `Tydro pays ${(apr * 100).toFixed(2)}% on USDC right now.` : `Live Tydro rates are unavailable, so this uses an example ${(EXAMPLE_APR * 100).toFixed(2)}%.`} <Link href="/yield" className="link">See every model</Link></>}>{calls.toLocaleString("en-US")}</Big>}>
       <label htmlFor="deck-deposit" className="flex justify-between gap-4 text-sm font-semibold">Deposit <span className="font-mono">{money(deposit, 0)}</span></label>
       <input id="deck-deposit" type="range" className="range" min={500} max={50_000} step={500} value={deposit} aria-valuetext={money(deposit, 0)} onChange={(e) => setDeposit(Number(e.target.value))} />
     </Panel>
