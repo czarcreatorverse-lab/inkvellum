@@ -24,6 +24,30 @@ describe("quotes", () => {
     expect(body.extensions?.vellum).toMatchObject({ spreadBps: 800 });
     expect(t.upstream).not.toHaveBeenCalled();
   });
+  it("has a minimum for wallet payments only, and prices larger calls normally", async () => {
+    const small = await quoteFor();
+    expect(small.accepts.map((a) => a.amount)).toEqual(["2000", "2000"]);
+    expect(small.extensions?.vellum).toMatchObject({ maxAmountUsd: "0.002000" });
+    expect(Number((small.extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd)).toBeLessThan(0.0001);
+    const large = await quoteFor({ ...chat, max_tokens: 50_000 });
+    expect(Number(large.accepts[0]!.amount)).toBeGreaterThan(2000);
+    expect((large.extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd).toBe((Number(large.accepts[0]!.amount) / 1e6).toFixed(6));
+    // One unit under the minimum still covers the model, but not the network fee.
+    expect((await paid(chat, { amount: "1999" })).status).toBe(402);
+    expect(t.upstream).not.toHaveBeenCalled();
+    const receipt = JSON.parse((await paid()).headers.get("x-inference-receipt")!) as InferenceReceipt;
+    expect(receipt.pricing.charged_usdc).toBe("0.002000");
+  });
+  it("lets the operator change or remove the minimum, and rejects a bad one", async () => {
+    t = await setup({ MIN_CHARGE_USD: "0" });
+    expect(Number((await quoteFor()).accepts[0]!.amount)).toBeLessThan(100);
+    t = await setup({ MIN_CHARGE_USD: "0.01" });
+    expect((await quoteFor()).accepts[0]!.amount).toBe("10000");
+    await expect(setup({ MIN_CHARGE_USD: "-1" })).rejects.toThrow(/MIN_CHARGE_USD/);
+  });
+  it("listens on this computer only unless told otherwise", () => {
+    expect(t.env.GATEWAY_HOST).toBe("127.0.0.1");
+  });
   it("gives holders the 0% spread and caches the balance", async () => {
     const big = { ...chat, max_tokens: 50_000 };
     const normal = Number((await quoteFor(big)).accepts[0]!.amount);
@@ -224,7 +248,7 @@ describe("prepaid balance", () => {
   });
   it("goes before x402, which takes over when the balance runs out", async () => {
     const both = async (nonce: string) => ({ "x-credit-authorization": await auth(raw, Date.now(), nonce), "payment-signature": await sign(await quoteFor()) });
-    await t.store.deposit("d", payer.address, BigInt((await quoteFor()).accepts[0]!.amount), "topup");
+    await t.store.deposit("d", payer.address, BigInt(Math.round(Number(((await quoteFor()).extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd) * 1e6)), "topup");
     expect(JSON.parse((await t.post(raw, await both("nonce-0001"))).headers.get("x-inference-receipt")!).settlement).toBe("credit");
     expect(t.facilitator.settle).not.toHaveBeenCalled();
     expect(JSON.parse((await t.post(raw, await both("nonce-0002"))).headers.get("x-inference-receipt")!).settlement).toBe("x402");

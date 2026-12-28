@@ -1,7 +1,7 @@
 import { TIERS, type CatalogEntry, type Tier } from "@vellum-ink/config";
 import { rate } from "@/lib/site";
 
-export function PricingTable({ models, live }: { models: CatalogEntry[]; live: boolean }) {
+export function PricingTable({ models, live, minCharge }: { models: CatalogEntry[]; live: boolean; minCharge: number }) {
   const spread = (models[0]?.pricing.default_spread_bps ?? 0) / 100;
   return (
     <>
@@ -38,6 +38,7 @@ export function PricingTable({ models, live }: { models: CatalogEntry[]; live: b
       </div>
       <p className="mt-6 text-sm text-wash">
         Provider rates in USD per 1M tokens. Vellum adds {spread}%, or nothing for $VLM holders. Some models cost more on very long prompts.
+        {minCharge > 0 && ` A call paid from a wallet costs at least $${minCharge}, which covers its network fee. Prepaid calls have no minimum.`}
         {!live && " The gateway is unreachable, so these are the last published prices."}
       </p>
     </>

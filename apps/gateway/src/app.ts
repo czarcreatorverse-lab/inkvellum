@@ -107,16 +107,21 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     const bound = boundUsage(req, model);
     if (bound.prompt + bound.completion > model.contextLength) return c.json(errorBody("Prompt plus max_tokens exceeds this model's context", "invalid_request_error"), 400);
     const priceFor = (pricing: ModelPricing, spreadBps: number) => chargeAtomic(wholesalePico(pricing, bound.prompt, bound.completion), spreadBps);
+    // A wallet payment costs the gateway a transaction, so tiny calls have a floor. Prepaid calls do not.
+    const walletPriceFor = (pricing: ModelPricing, spreadBps: number) => {
+      const price = priceFor(pricing, spreadBps);
+      return price > env.MIN_CHARGE_USD ? price : env.MIN_CHARGE_USD;
+    };
     const spreadFor = async (wallet?: Address) => ((await isHolder(wallet)) ? HOLDER_SPREAD_BPS : env.SPREAD_BPS);
 
     const quote = async (error: string, wallet?: Address) => {
       const [spreadBps, credit, prepaid] = await Promise.all([spreadFor(wallet), lines.hint(wallet), wallet ? store.creditBalance(wallet) : 0n]);
-      const amount = priceFor(model.pricing, spreadBps);
+      const amount = walletPriceFor(model.pricing, spreadBps);
       const body = buildPaymentRequired({
         url: `${env.GATEWAY_PUBLIC_URL}/v1/chat/completions`, amount, payTo, error,
         extensions: {
           vellum: {
-            model: model.id, maxAmountUsd: formatAtomic(amount), spreadBps, boundTokens: bound,
+            model: model.id, maxAmountUsd: formatAtomic(amount), maxFromBalanceUsd: formatAtomic(priceFor(model.pricing, spreadBps)), spreadBps, boundTokens: bound,
             ...(prepaid > 0n ? { prepaidBalanceUsd: formatAtomic(prepaid) } : {}),
             quoteExpiresAt: new Date(Date.now() + QUOTE_TTL_MS).toISOString(), facilitators: env.INK_FACILITATOR_URL ?? [], receiptSigner: signer.address,
           },
@@ -167,7 +172,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
 
       // The discount follows the wallet that signed, whatever the headers claim.
       spreadBps = await spreadFor(payment.payer);
-      const covered = catalog.payablePricing(model).find((p) => payment.amount >= priceFor(p, spreadBps));
+      const covered = catalog.payablePricing(model).find((p) => payment.amount >= walletPriceFor(p, spreadBps));
       if (!covered) return quote("Payment is below the current quote", payment.payer);
       pricing = covered;
 

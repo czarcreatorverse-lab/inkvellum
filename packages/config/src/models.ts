@@ -90,6 +90,8 @@ export interface CatalogEntry {
 export interface CatalogResponse {
   object: "list";
   prices_updated_at: string | null;
+  /** Least a call paid from a wallet costs. Prepaid calls have no minimum. */
+  min_wallet_charge_usd: string;
   data: CatalogEntry[];
 }
 export interface ProtocolStats {

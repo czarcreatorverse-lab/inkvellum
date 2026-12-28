@@ -2,6 +2,8 @@ import type { ModelPricing, Rates } from "./models";
 
 export const DEFAULT_SPREAD_BPS = 800;
 export const HOLDER_SPREAD_BPS = 0;
+/** Least a wallet-paid call costs, because each one also costs the gateway a settlement transaction. */
+export const DEFAULT_MIN_CHARGE_USD = "0.002";
 
 const PICO_PER_ATOMIC = 1_000_000n; // 1e-6 USD (one stablecoin unit) = 1e6 pico-USD
 

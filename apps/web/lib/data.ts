@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse, type ProtocolStats,
+  DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse, type ProtocolStats,
 } from "@vellum-ink/config";
 import { createPublicClient, fallback, http, parseAbi } from "viem";
 import { GATEWAY_URL } from "./site";
@@ -20,9 +20,9 @@ const snapshot = (): CatalogEntry[] => MODELS.map((m) => ({
 }));
 
 /** Falls back to the prices shipped with this build when the gateway is unreachable. */
-export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntry[] }> {
+export async function getCatalog(): Promise<{ live: boolean; models: CatalogEntry[]; minCharge: number }> {
   const res = await gateway<CatalogResponse>("/v1/models");
-  return res ? { live: true, models: res.data } : { live: false, models: snapshot() };
+  return res ? { live: true, models: res.data, minCharge: Number(res.min_wallet_charge_usd) } : { live: false, models: snapshot(), minCharge: Number(DEFAULT_MIN_CHARGE_USD) };
 }
 export const getStats = () => gateway<ProtocolStats>("/v1/stats");
 

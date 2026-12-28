@@ -23,6 +23,8 @@ pnpm dev
 
 The site is on http://localhost:3000 and the gateway on http://localhost:8787. Quotes work straight away. To serve paid calls, set `PAY_TO_ADDRESS`, a provider key, and either `INK_FACILITATOR_URL` or `SETTLER_PRIVATE_KEY`.
 
+The gateway accepts connections from this computer only. When you host it, set `GATEWAY_HOST=0.0.0.0`.
+
 ```powershell
 pnpm typecheck
 pnpm --filter gateway test
@@ -52,7 +54,7 @@ Invoke-RestMethod "http://localhost:8787/v1/credits/$agent"
 
 A prepaid balance is used first, if the caller signs for it. Otherwise:
 
-1. Without a payment, the gateway answers `402` with the most the call can cost.
+1. Without a payment, the gateway answers `402` with the most the call can cost, and at least `MIN_CHARGE_USD` ($0.002) so that the network fee is covered.
 2. The client signs that amount (EIP-3009) and retries.
 3. The gateway locks the signature against reuse and verifies it, and only then calls a provider, failing over if needed.
 4. It settles only after the provider succeeds. Any failure releases the payment uncharged.
@@ -67,7 +69,7 @@ Things to know:
 
 ## Prepaid credits
 
-`POST /v1/credits/topup` with `{"amount_usd":"5"}` is an ordinary x402 payment that adds to the payer's balance, from $1 up to `PREPAID_MAX_USD` in total. Calls then deduct their metered cost, with no settlement gas. To spend it, the wallet signs each request body in an `X-Credit-Authorization` header (`creditMessage` in `packages/config`); the MCP client does this itself.
+`POST /v1/credits/topup` with `{"amount_usd":"5"}` is an ordinary x402 payment that adds to the payer's balance, from $1 up to `PREPAID_MAX_USD` in total. Calls then deduct their metered cost, with no minimum and no settlement gas. To spend it, the wallet signs each request body in an `X-Credit-Authorization` header (`creditMessage` in `packages/config`); the MCP client does this itself.
 
 You hold this money until it is spent, so decide on a refund policy before turning it on. There is no refund endpoint. Borrowed credit shares the balance but must never be refunded as cash; `credit_deposits.source` tells them apart.
 

@@ -70,11 +70,12 @@ export class VellumClient {
     return this.getJson<CatalogResponse>("/v1/models");
   }
 
-  /** The gateway's own maximum quote for this request. Free, and signs nothing. */
+  /** The most this request would cost this agent, from its balance or its wallet. Free, and signs nothing. */
   async estimate(params: ChatParams): Promise<{ max_cost_usd: string; spread_bps: number | null; within_call_limit: boolean }> {
     const { challenge, option } = await this.quote(params);
     const vellum = challenge.extensions?.vellum as { spreadBps?: number } | undefined;
-    const amount = BigInt(option.amount);
+    const price = pricesOf(challenge, option);
+    const amount = price.balanceCovers ? price.balance : price.wallet;
     return { max_cost_usd: formatAtomic(amount), spread_bps: vellum?.spreadBps ?? null, within_call_limit: amount <= this.guardrails.limits.maxPerCall };
   }
 
@@ -86,18 +87,17 @@ export class VellumClient {
     if (!this.payer) throw new Error("Set AGENT_PRIVATE_KEY to a wallet holding USDC or USD₮0 on Ink to make paid calls.");
     this.guardrails.checkLoop(params); // first, so a runaway loop can never reach the borrowing below
     const { challenge, option } = await this.quote(params);
-    const amount = BigInt(option.amount);
-    const { prepaidBalanceUsd } = (challenge.extensions?.vellum ?? {}) as { prepaidBalanceUsd?: string };
-    if (prepaidBalanceUsd && parseUnits(prepaidBalanceUsd, 6) >= amount) return this.payFromBalance(params, amount, 1);
+    const price = pricesOf(challenge, option);
+    if (price.balanceCovers) return this.payFromBalance(params, price.balance, 1);
 
-    if (this.autoBorrow && this.credit && (await this.credit.walletBalance(this.asset.address)) < amount) {
-      if (amount > this.guardrails.limits.maxPerCall) this.guardrails.reserve(randomUUID(), amount, "balance"); // throws: do not borrow for a call that will be refused
+    if (this.autoBorrow && this.credit && (await this.credit.walletBalance(this.asset.address)) < price.wallet) {
+      if (price.balance > this.guardrails.limits.maxPerCall) this.guardrails.reserve(randomUUID(), price.balance, "balance"); // throws: do not borrow for a call that will be refused
       const { chunk, termDays } = this.autoBorrow;
       // Calls running side by side share one draw.
       this.drawing ??= this.borrow(chunk, termDays).finally(() => { this.drawing = undefined; });
       try { await this.drawing; }
       catch (e) { throw new Error(`The wallet cannot cover this call, and auto-borrow did not run: ${(e as Error).message}`); }
-      return this.payFromBalance(params, amount, 20);
+      return this.payFromBalance(params, price.balance, 20);
     }
     return this.payFromWallet(params, challenge, option);
   }
@@ -235,6 +235,14 @@ export class VellumClient {
     if (!res.ok) throw new Error(`Gateway returned ${res.status}: ${await errorMessage(res)}`);
     return (await res.json()) as T;
   }
+}
+
+/** A wallet pays the quote, which has a minimum. A prepaid balance has none, so the gateway states its price separately. */
+function pricesOf(challenge: PaymentRequired, option: PaymentRequirements) {
+  const { prepaidBalanceUsd, maxFromBalanceUsd } = (challenge.extensions?.vellum ?? {}) as { prepaidBalanceUsd?: string; maxFromBalanceUsd?: string };
+  const wallet = BigInt(option.amount);
+  const balance = maxFromBalanceUsd ? parseUnits(maxFromBalanceUsd, 6) : wallet;
+  return { wallet, balance, balanceCovers: prepaidBalanceUsd !== undefined && parseUnits(prepaidBalanceUsd, 6) >= balance };
 }
 
 const bodyOf = (params: ChatParams) => JSON.stringify({ ...params, stream: false });
