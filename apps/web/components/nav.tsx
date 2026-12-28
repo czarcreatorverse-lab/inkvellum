@@ -19,7 +19,6 @@ export function Nav() {
             <li key={href}><Link href={href} className="pill w-full" aria-current={path === href ? "page" : undefined} onClick={() => setOpen(false)}>{label}</Link></li>
           ))}
         </ul>
-        <p className="ml-auto hidden items-center gap-2 pr-4 font-mono text-sm text-muted lg:flex"><span className="size-2 rounded-full bg-violet" aria-hidden="true" />Ink · 57073</p>
       </nav>
     </header>
   );
