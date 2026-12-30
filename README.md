@@ -6,7 +6,7 @@ Pay-per-call AI inference on [Ink](https://inkonchain.com). An agent sends an Op
 | --- | --- |
 | `apps/gateway` | OpenAI-compatible x402 v2 router (Hono) |
 | `apps/web` | Site, yield calculator, receipt verifier, docs (Next.js 15) |
-| `packages/mcp` | `@inkvellum/mcp`: MCP server and SDK with spend limits |
+| `packages/mcp` | `@vellum-ink/mcp`: MCP server and SDK with spend limits |
 | `packages/config` | Ink constants, models, pricing, receipt format |
 | `contracts` | Tydro yield vault and credit pool (Foundry). **Unaudited, not deployed** |
 

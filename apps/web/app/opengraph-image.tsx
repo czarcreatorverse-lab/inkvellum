@@ -7,7 +7,7 @@ export const contentType = "image/png";
 
 const HEADLINE = "Frontier AI inference on Ink.";
 const SUBTITLE = "Pay per call with x402 USDC · Agent credit through Tydro’s audited Aave v3";
-const PILLS = ["Inkchain 57073", "x402 v2", "@inkvellum/mcp", "Tydro Credit"];
+const PILLS = ["Inkchain 57073", "x402 v2", "@vellum-ink/mcp", "Tydro Credit"];
 
 /** The site's typeface. If Google Fonts cannot be reached while building, the card uses the built-in one instead. */
 async function jakarta(weight: 500 | 700) {

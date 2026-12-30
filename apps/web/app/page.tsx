@@ -38,7 +38,7 @@ export default async function Home() {
       <section aria-labelledby="start" className="mt-16 md:mt-24">
         <h2 id="start">Pick a client and paste.</h2>
         <p className="mt-3 mb-6 max-w-[60ch] text-muted">The curl call is free: without a payment, the gateway answers 402 with an exact quote.</p>
-        <CodeTabs id="quickstart" label="Client" tabs={[{ name: "MCP · @inkvellum/mcp", code: mcpConfig() }, { name: "OpenAI SDK", code: OPENAI }, { name: "curl", code: CURL }]} />
+        <CodeTabs id="quickstart" label="Client" tabs={[{ name: "MCP · @vellum-ink/mcp", code: mcpConfig() }, { name: "OpenAI SDK", code: OPENAI }, { name: "curl", code: CURL }]} />
       </section>
     </div>
   );

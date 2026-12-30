@@ -56,7 +56,7 @@ export default function Docs() {
             <P>To pay for calls, make a new wallet for the agent and send it a small amount of USDC or USD₮0 on Ink (chain {INK_CHAIN_ID}). Then add this to Cursor, Claude Code or any other MCP client.</P>
             <Code label="MCP settings">{mcpConfig()}</Code>
             <Warn>Use a wallet that holds only what the agent may spend. Never put your main wallet’s private key in a settings file.</Warn>
-            <P>Prefer code? The <Link href="/integrations#openai" className="link">OpenAI SDK</Link> works with a small payment wrapper, and <a href={NPM_URL} className="link">@inkvellum/mcp</a> can also be used from TypeScript.</P>
+            <P>Prefer code? The <Link href="/integrations#openai" className="link">OpenAI SDK</Link> works with a small payment wrapper, and <a href={NPM_URL} className="link">@vellum-ink/mcp</a> can also be used from TypeScript.</P>
           </Section>
 
           <Section id="payment">
