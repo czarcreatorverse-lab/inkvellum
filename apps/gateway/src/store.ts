@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { InferenceReceipt, PoolEvent, ProtocolStats, UsageCounts } from "@vellum-ink/config";
-import { formatAtomic } from "@vellum-ink/config";
+import type { InferenceReceipt, PoolEvent, ProtocolStats, UsageCounts } from "@inkvellum/config";
+import { formatAtomic } from "@inkvellum/config";
 import Database from "better-sqlite3";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { drizzle as drizzleSqlite, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";

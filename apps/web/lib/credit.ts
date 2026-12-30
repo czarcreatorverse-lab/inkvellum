@@ -1,4 +1,4 @@
-import type { AgentCreditReply, PoolCreditReply } from "@vellum-ink/config";
+import type { AgentCreditReply, PoolCreditReply } from "@inkvellum/config";
 import { askGateway } from "./site";
 
 async function get<T>(path: string): Promise<T> {
@@ -8,15 +8,15 @@ async function get<T>(path: string): Promise<T> {
   return body;
 }
 export const getAgentCredit = (address: string) => get<AgentCreditReply>(`/v1/credit/agent/${address}`);
-/** The same, for the parts of the page that need the Vellum pool to be live. */
+/** The same, for the parts of the page that need the inkVellum pool to be live. */
 export async function getPoolLine(address: string) {
   const reply = await getAgentCredit(address);
-  if (reply.mode !== "vellum-pool") throw new Error("The gateway has no Vellum pool yet.");
+  if (reply.mode !== "inkvellum-pool") throw new Error("The gateway has no inkVellum pool yet.");
   return reply;
 }
 export async function getPoolCredit() {
   const reply = await get<PoolCreditReply>("/v1/credit/pool");
-  if (reply.mode !== "vellum-pool") throw new Error("The gateway has no Vellum pool yet.");
+  if (reply.mode !== "inkvellum-pool") throw new Error("The gateway has no inkVellum pool yet.");
   return reply;
 }
 

@@ -4,13 +4,13 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ERC4626} from "@openzeppelin/contracts/token/ERC20/extensions/ERC4626.sol";
-import {VellumTydroVault} from "../src/VellumTydroVault.sol";
+import {InkVellumTydroVault} from "../src/InkVellumTydroVault.sol";
 import {MockPool, MockUSD} from "./MockAave.sol";
 
 contract VaultTest is Test {
     MockUSD usd;
     MockPool pool;
-    VellumTydroVault vault;
+    InkVellumTydroVault vault;
 
     address owner = makeAddr("owner");
     address treasury = makeAddr("treasury");
@@ -23,7 +23,7 @@ contract VaultTest is Test {
     function setUp() public {
         usd = new MockUSD();
         pool = new MockPool(usd);
-        vault = new VellumTydroVault(usd, pool, owner, treasury, feeTo);
+        vault = new InkVellumTydroVault(usd, pool, owner, treasury, feeTo);
         usd.mint(address(this), 10_000);
         usd.approve(address(vault), 10_000);
         vault.seedBuffer(10_000);
@@ -58,7 +58,7 @@ contract VaultTest is Test {
         assertApproxEqAbs(pending, 10e6, 10_000);
 
         vm.expectEmit(address(vault));
-        emit VellumTydroVault.InferenceCreditFunded(alice, pending - pending / 10, pending / 10);
+        emit InkVellumTydroVault.InferenceCreditFunded(alice, pending - pending / 10, pending / 10);
         (uint256 net, uint256 fee) = vault.harvestYield(alice);
 
         assertEq(net + fee, pending);
@@ -127,9 +127,9 @@ contract VaultTest is Test {
     function test_OwnerPowersAreCappedAndExclusive() public {
         vm.startPrank(owner);
         vault.setFee(2_000);
-        vm.expectRevert(VellumTydroVault.FeeTooHigh.selector);
+        vm.expectRevert(InkVellumTydroVault.FeeTooHigh.selector);
         vault.setFee(2_001);
-        vm.expectRevert(VellumTydroVault.ZeroAddress.selector);
+        vm.expectRevert(InkVellumTydroVault.ZeroAddress.selector);
         vault.setRecipients(address(0), feeTo);
         vm.stopPrank();
 
@@ -142,8 +142,8 @@ contract VaultTest is Test {
 
     function test_RejectsUnlistedAsset() public {
         MockUSD other = new MockUSD();
-        vm.expectRevert(VellumTydroVault.AssetNotListed.selector);
-        new VellumTydroVault(other, pool, owner, treasury, feeTo);
+        vm.expectRevert(InkVellumTydroVault.AssetNotListed.selector);
+        new InkVellumTydroVault(other, pool, owner, treasury, feeTo);
     }
 
     function testFuzz_PrincipalAlwaysComesBackInFull(uint256 a, uint256 b, uint256 growth, bool harvest) public {
@@ -197,13 +197,13 @@ contract VaultTest is Test {
 
 /// @dev Random deposits, withdrawals, transfers, harvests and interest, in any order.
 contract Handler is Test {
-    VellumTydroVault vault;
+    InkVellumTydroVault vault;
     MockPool pool;
     MockUSD usd;
     address[3] users = [address(0xA1), address(0xA2), address(0xA3)];
     uint256 public principal;
 
-    constructor(VellumTydroVault v, MockPool p, MockUSD u) {
+    constructor(InkVellumTydroVault v, MockPool p, MockUSD u) {
         (vault, pool, usd) = (v, p, u);
     }
 
@@ -244,13 +244,13 @@ contract Handler is Test {
 
 contract VaultInvariantTest is Test {
     MockPool pool;
-    VellumTydroVault vault;
+    InkVellumTydroVault vault;
     Handler handler;
 
     function setUp() public {
         MockUSD usd = new MockUSD();
         pool = new MockPool(usd);
-        vault = new VellumTydroVault(usd, pool, address(1), address(2), address(3));
+        vault = new InkVellumTydroVault(usd, pool, address(1), address(2), address(3));
         usd.mint(address(this), 10_000);
         usd.approve(address(vault), 10_000);
         vault.seedBuffer(10_000);

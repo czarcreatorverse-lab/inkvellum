@@ -1,4 +1,4 @@
-import { creditPoolEvents, eip3009Abi, PAYMENT_ASSETS, TYDRO_POOL, tydroCreditEvents, USDC, vellumVaultAbi, type PoolEvent } from "@vellum-ink/config";
+import { creditPoolEvents, eip3009Abi, PAYMENT_ASSETS, TYDRO_POOL, tydroCreditEvents, USDC, inkVellumVaultAbi, type PoolEvent } from "@inkvellum/config";
 import { isAddressEqual, parseAbiItem, type Address, type Log } from "viem";
 import type { InkClient } from "./chain";
 import type { Env } from "./env";
@@ -26,7 +26,7 @@ export class Indexer {
 
   /** Catches up with new draws now, so a borrower can spend straight away. Shared by concurrent callers, at most twice a second. */
   async poolNow(): Promise<void> {
-    if (!this.env.VELLUM_CREDIT_POOL_ADDRESS) return;
+    if (!this.env.INKVELLUM_CREDIT_POOL_ADDRESS) return;
     if (!this.running && Date.now() - this.lastRun < 500) return;
     this.running ??= this.syncPool().finally(() => { this.running = undefined; this.lastRun = Date.now(); });
     await this.running.catch((e) => console.warn(`[gateway] credit pool sync will retry: ${(e as Error).message}`));
@@ -71,15 +71,15 @@ export class Indexer {
     const vaults = this.env.VAULT_ADDRESSES;
     if (!vaults?.length) return;
     await this.follow(`credits:${[...vaults].sort().join(",")}`, this.env.VAULT_DEPLOY_BLOCK, SAFE_CONFIRMATIONS, async (fromBlock, toBlock) => {
-      const logs = await this.client.getLogs({ address: vaults, event: vellumVaultAbi[5], fromBlock, toBlock, strict: true });
+      const logs = await this.client.getLogs({ address: vaults, event: inkVellumVaultAbi[5], fromBlock, toBlock, strict: true });
       for (const log of logs) await this.store.deposit(`${log.transactionHash}:${log.logIndex}`, log.args.user, log.args.netCreditUsdc, "yield");
     });
   }
 
   async syncPool(): Promise<void> {
-    const pool = this.env.VELLUM_CREDIT_POOL_ADDRESS;
+    const pool = this.env.INKVELLUM_CREDIT_POOL_ADDRESS;
     if (!pool) return;
-    await this.follow(`pool:${pool}`, this.env.VELLUM_CREDIT_POOL_DEPLOY_BLOCK, BigInt(this.env.CREDIT_CONFIRMATIONS), async (fromBlock, toBlock) => {
+    await this.follow(`pool:${pool}`, this.env.INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK, BigInt(this.env.CREDIT_CONFIRMATIONS), async (fromBlock, toBlock) => {
       const logs = (await this.client.getLogs({ address: pool, events: creditPoolEvents, fromBlock, toBlock, strict: true })) as unknown as AnyLog[];
       const times = await this.blockTimes(logs);
       for (const log of logs) {
@@ -125,11 +125,11 @@ export class Indexer {
 
   /** x402 payments received by agents that have ever had a line: a transfer in the same transaction as a used authorization. */
   async syncIncoming(): Promise<void> {
-    const pool = this.env.VELLUM_CREDIT_POOL_ADDRESS;
+    const pool = this.env.INKVELLUM_CREDIT_POOL_ADDRESS;
     if (!pool) return;
     const agents = [...new Set((await this.store.poolEvents()).filter((e) => e.type === "LineOpened").map((e) => e.agent))];
     const address = PAYMENT_ASSETS.map((a) => a.address);
-    await this.follow(`incoming:${pool}`, this.env.VELLUM_CREDIT_POOL_DEPLOY_BLOCK, SAFE_CONFIRMATIONS, async (fromBlock, toBlock) => {
+    await this.follow(`incoming:${pool}`, this.env.INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK, SAFE_CONFIRMATIONS, async (fromBlock, toBlock) => {
       if (!agents.length) return;
       const transfers = await this.client.getLogs({ address, event: transferEvent, args: { to: agents }, fromBlock, toBlock, strict: true });
       if (!transfers.length) return;

@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { USDT0, type TydroPosition } from "@vellum-ink/config";
+import { USDT0, type TydroPosition } from "@inkvellum/config";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // The real gateway, with only the chain, facilitator and provider faked.
 import { setup } from "../../../apps/gateway/test/helpers";
-import { VellumClient, type ClientOptions } from "../src/client";
+import { InkVellumClient, type ClientOptions } from "../src/client";
 import type { CreditLine } from "../src/credit";
 import { clientFromEnv } from "../src/env";
 import { Guardrails } from "../src/guardrails";
@@ -21,12 +21,12 @@ let file: string;
 let clock: number;
 beforeEach(async () => {
   t = await setup();
-  file = join(mkdtempSync(join(tmpdir(), "vellum-")), "ledger.json");
+  file = join(mkdtempSync(join(tmpdir(), "inkvellum-")), "ledger.json");
   clock = Date.now();
 });
 const rails = (perCall = 1_000_000n, perDay = 5_000_000n) => new Guardrails({ maxPerCall: perCall, maxPerDay: perDay }, file, () => clock);
 const make = (guardrails = rails(), extra: Partial<ClientOptions> = {}) =>
-  new VellumClient({ gatewayUrl: "http://gw", privateKey: generatePrivateKey(), guardrails, fetcher: (async (url: string, init?: RequestInit) => t.app.request(url, init)) as typeof fetch, ...extra });
+  new InkVellumClient({ gatewayUrl: "http://gw", privateKey: generatePrivateKey(), guardrails, fetcher: (async (url: string, init?: RequestInit) => t.app.request(url, init)) as typeof fetch, ...extra });
 const ask = (content = "hello") => ({ model: "deepseek-v4.1-flash", messages: [{ role: "user", content }], max_tokens: 50 });
 
 describe("against the real gateway", () => {
@@ -195,8 +195,8 @@ describe("auto-borrow", () => {
     expect(line.borrow).not.toHaveBeenCalled();
   });
   it("must be switched on explicitly, with what it needs", () => {
-    expect(() => clientFromEnv({ VELLUM_AUTO_BORROW: "yes" })).toThrow(/true or false/);
-    expect(() => clientFromEnv({ VELLUM_AUTO_BORROW: "true" })).toThrow(/VELLUM_CREDIT_POOL_ADDRESS/);
+    expect(() => clientFromEnv({ INKVELLUM_AUTO_BORROW: "yes" })).toThrow(/true or false/);
+    expect(() => clientFromEnv({ INKVELLUM_AUTO_BORROW: "true" })).toThrow(/INKVELLUM_CREDIT_POOL_ADDRESS/);
   });
 });
 
@@ -284,10 +284,10 @@ describe("Tydro rail", () => {
     await expect(borrower(fakeTydro({ fails: new Error("timed out") }), guardrails).borrow(5_000_000n)).rejects.toThrow("timed out");
     expect([guardrails.tydroDebt(SPONSOR), guardrails.borrowLeft()]).toEqual([5_000_000n, 0n]);
   });
-  it("on auto, falls back to the Vellum pool only when Tydro sent nothing", async () => {
+  it("on auto, falls back to the inkVellum pool only when Tydro sent nothing", async () => {
     const pool = () => ({ walletBalance: vi.fn(async () => 0n), position: vi.fn(async () => ({ available: 25_000_000n, outstanding: 0n })), borrow: vi.fn(async () => ({ loanId: 1, tx: "0x03" as const, dueAt: "" })), repay: vi.fn(), upgrade: vi.fn() });
     const credit = pool();
-    expect(await borrower(fakeTydro({ allowance: 0n }), rails(), { credit, rail: "auto" }).borrow(5_000_000n)).toMatchObject({ rail: "vellum-pool" });
+    expect(await borrower(fakeTydro({ allowance: 0n }), rails(), { credit, rail: "auto" }).borrow(5_000_000n)).toMatchObject({ rail: "inkvellum-pool" });
     const unused = pool();
     file += "2";
     await expect(borrower(fakeTydro({ fails: new Error("timed out") }), rails(), { credit: unused, rail: "auto" }).borrow(5_000_000n)).rejects.toThrow("timed out");
@@ -295,12 +295,12 @@ describe("Tydro rail", () => {
   });
   it("picks the rail from its settings, and refuses ones that cannot work", () => {
     const base = { AGENT_PRIVATE_KEY: key, TYDRO_DELEGATOR_ADDRESS: SPONSOR };
-    expect(() => clientFromEnv({ ...base, VELLUM_AUTO_BORROW: "true" })).not.toThrow();
+    expect(() => clientFromEnv({ ...base, INKVELLUM_AUTO_BORROW: "true" })).not.toThrow();
     expect(() => clientFromEnv({ ...base, TYDRO_DELEGATOR_ADDRESS: privateKeyToAccount(key).address })).toThrow(/sponsor's wallet/);
     expect(() => clientFromEnv({ ...base, CREDIT_RAIL: "aave" })).toThrow(/CREDIT_RAIL/);
     expect(() => clientFromEnv({ CREDIT_RAIL: "tydro" })).toThrow(/TYDRO_DELEGATOR_ADDRESS/);
-    expect(() => clientFromEnv({ ...base, CREDIT_RAIL: "vellum-pool" })).toThrow(/VELLUM_CREDIT_POOL_ADDRESS/);
-    expect(() => clientFromEnv({ ...base, VELLUM_AUTO_BORROW: "true", VELLUM_PAY_WITH: "USDT0" })).toThrow(/VELLUM_PAY_WITH=USDC/);
+    expect(() => clientFromEnv({ ...base, CREDIT_RAIL: "inkvellum-pool" })).toThrow(/INKVELLUM_CREDIT_POOL_ADDRESS/);
+    expect(() => clientFromEnv({ ...base, INKVELLUM_AUTO_BORROW: "true", INKVELLUM_PAY_WITH: "USDT0" })).toThrow(/INKVELLUM_PAY_WITH=USDC/);
   });
 });
 
@@ -316,6 +316,6 @@ it("serves its tools over MCP", async () => {
   expect(JSON.parse(await text("chat_completion", ask()))).toMatchObject({ message: { content: "hi" }, receipt_valid: true });
   expect(JSON.parse(await text("check_spend_limits"))).toHaveProperty("remaining_usd");
   expect(await text("borrow_for_inference", { amount_usd: "5", term_days: 7 })).toMatch(/TYDRO_DELEGATOR_ADDRESS/);
-  expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ vellum_pool: expect.stringMatching(/Not live yet/), score: 1 });
+  expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ inkvellum_pool: expect.stringMatching(/Not live yet/), score: 1 });
   await client.close();
 });

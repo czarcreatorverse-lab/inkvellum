@@ -1,4 +1,4 @@
-import { creditMessage, verifyReceipt, type InferenceReceipt } from "@vellum-ink/config";
+import { creditMessage, verifyReceipt, type InferenceReceipt } from "@inkvellum/config";
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
 import type { PaymentRequired } from "@x402/core/types";
 import { privateKeyToAccount } from "viem/accounts";
@@ -22,17 +22,17 @@ describe("quotes", () => {
     const body = (await res.json()) as PaymentRequired;
     expect(decodePaymentRequiredHeader(res.headers.get("payment-required")!)).toEqual(body);
     expect(body).toMatchObject({ x402Version: 2, accepts: [{ scheme: "exact", network: "eip155:57073", payTo: PAY_TO, extra: { name: "USDC", version: "2" } }, { extra: { name: "USD₮0", version: "1" } }] });
-    expect(body.extensions?.vellum).toMatchObject({ spreadBps: 800 });
+    expect(body.extensions?.inkvellum).toMatchObject({ spreadBps: 800 });
     expect(t.upstream).not.toHaveBeenCalled();
   });
   it("has a minimum for wallet payments only, and prices larger calls normally", async () => {
     const small = await quoteFor();
     expect(small.accepts.map((a) => a.amount)).toEqual(["2000", "2000"]);
-    expect(small.extensions?.vellum).toMatchObject({ maxAmountUsd: "0.002000" });
-    expect(Number((small.extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd)).toBeLessThan(0.0001);
+    expect(small.extensions?.inkvellum).toMatchObject({ maxAmountUsd: "0.002000" });
+    expect(Number((small.extensions!.inkvellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd)).toBeLessThan(0.0001);
     const large = await quoteFor({ ...chat, max_tokens: 50_000 });
     expect(Number(large.accepts[0]!.amount)).toBeGreaterThan(2000);
-    expect((large.extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd).toBe((Number(large.accepts[0]!.amount) / 1e6).toFixed(6));
+    expect((large.extensions!.inkvellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd).toBe((Number(large.accepts[0]!.amount) / 1e6).toFixed(6));
     // One unit under the minimum still covers the model, but not the network fee.
     expect((await paid(chat, { amount: "1999" })).status).toBe(402);
     expect(t.upstream).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe("quotes", () => {
     expect(t.client.readContract.mock.calls.filter(([a]) => a.address === VLM)).toHaveLength(1);
   });
   it("prices every field it sends to the provider, and refuses oversized labels", async () => {
-    const tokens = async (message: object) => ((await quoteFor({ ...chat, messages: [message] })).extensions!.vellum as { boundTokens: { prompt: number } }).boundTokens.prompt;
+    const tokens = async (message: object) => ((await quoteFor({ ...chat, messages: [message] })).extensions!.inkvellum as { boundTokens: { prompt: number } }).boundTokens.prompt;
     const base = await tokens({ role: "user", content: "hi" });
     expect(await tokens({ role: "user", content: "hi", name: "n1".repeat(100) })).toBeGreaterThan(base + 100);
     expect(await tokens({ role: "tool", content: "hi", tool_call_id: "n1".repeat(100) })).toBeGreaterThan(base + 100);
@@ -196,7 +196,7 @@ describe("failure never charges", () => {
     t.facilitator.settle.mockRejectedValue(new Error("timeout"));
     const header = { "payment-signature": await sign(await quoteFor()) };
     const first = await t.post(chat, header);
-    expect(await first.json()).toMatchObject({ error: expect.stringContaining("send the same payment again"), extensions: { vellum: { paymentMayLand: true } } });
+    expect(await first.json()).toMatchObject({ error: expect.stringContaining("send the same payment again"), extensions: { inkvellum: { paymentMayLand: true } } });
     t.facilitator.verify.mockResolvedValue({ isValid: false, invalidReason: "authorization is used" });
     land(t, header["payment-signature"]);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 400_000 });
@@ -302,7 +302,7 @@ describe("prepaid balance", () => {
   });
   it("goes before x402, which takes over when the balance runs out", async () => {
     const both = async (nonce: string) => ({ "x-credit-authorization": await auth(raw, Date.now(), nonce), "payment-signature": await sign(await quoteFor()) });
-    await t.store.deposit("d", payer.address, BigInt(Math.round(Number(((await quoteFor()).extensions!.vellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd) * 1e6)), "topup");
+    await t.store.deposit("d", payer.address, BigInt(Math.round(Number(((await quoteFor()).extensions!.inkvellum as { maxFromBalanceUsd: string }).maxFromBalanceUsd) * 1e6)), "topup");
     expect(JSON.parse((await t.post(raw, await both("nonce-0001"))).headers.get("x-inference-receipt")!).settlement).toBe("credit");
     expect(t.facilitator.settle).not.toHaveBeenCalled();
     expect(JSON.parse((await t.post(raw, await both("nonce-0002"))).headers.get("x-inference-receipt")!).settlement).toBe("x402");

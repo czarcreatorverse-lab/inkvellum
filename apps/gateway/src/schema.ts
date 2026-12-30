@@ -1,4 +1,4 @@
-import type { InferenceReceipt, PoolEvent } from "@vellum-ink/config";
+import type { InferenceReceipt, PoolEvent } from "@inkvellum/config";
 import * as pg from "drizzle-orm/pg-core";
 import * as lite from "drizzle-orm/sqlite-core";
 

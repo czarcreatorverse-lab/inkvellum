@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ALLOWANCE_NOTE, borrowable, creditFee, creditMessage, describeDelegation, findAsset, formatAtomic, healthAfter, INK_NETWORK, MIN_HEALTH_FACTOR, USDC, verifyReceipt,
   type AgentCreditReply, type CatalogResponse, type InferenceReceipt, type PaymentAsset, type ReceiptCheck,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import { x402Client } from "@x402/core/client";
 import { encodePaymentSignatureHeader } from "@x402/core/http";
 import type { PaymentRequired, PaymentRequirements } from "@x402/core/types";
@@ -14,8 +14,8 @@ import { GuardrailError, type Guardrails } from "./guardrails";
 import { NotSentError } from "./onchain";
 import type { TydroLine } from "./tydro";
 
-/** Where the agent borrows. "auto" tries Tydro first, and the Vellum pool if Tydro cannot lend. */
-export type CreditRail = "tydro" | "vellum-pool" | "auto";
+/** Where the agent borrows. "auto" tries Tydro first, and the inkVellum pool if Tydro cannot lend. */
+export type CreditRail = "tydro" | "inkvellum-pool" | "auto";
 
 export interface ChatMessage { role: string; content?: string | null; [key: string]: unknown }
 export interface ChatParams { model: string; messages: ChatMessage[]; max_tokens?: number; temperature?: number; tools?: unknown[]; tool_choice?: unknown }
@@ -43,7 +43,7 @@ export interface ClientOptions {
   retryMs?: number;
 }
 
-export class VellumClient {
+export class InkVellumClient {
   readonly guardrails: Guardrails;
   readonly address?: Address;
   private readonly url: string;
@@ -54,7 +54,7 @@ export class VellumClient {
   private readonly account?: PrivateKeyAccount;
   private readonly credit?: CreditLine;
   private readonly tydro?: TydroLine;
-  private readonly rails: ("tydro" | "vellum-pool")[];
+  private readonly rails: ("tydro" | "inkvellum-pool")[];
   private readonly maxBorrow: bigint;
   private readonly autoBorrow?: { chunk: bigint; termDays: number };
   private readonly retryMs: number;
@@ -68,8 +68,8 @@ export class VellumClient {
     this.signer = options.receiptSigner;
     this.credit = options.credit;
     this.tydro = options.tydro;
-    const rail = options.rail ?? (options.tydro ? "tydro" : "vellum-pool");
-    this.rails = rail !== "auto" ? [rail] : [...(options.tydro ? ["tydro" as const] : []), ...(options.credit ? ["vellum-pool" as const] : [])];
+    const rail = options.rail ?? (options.tydro ? "tydro" : "inkvellum-pool");
+    this.rails = rail !== "auto" ? [rail] : [...(options.tydro ? ["tydro" as const] : []), ...(options.credit ? ["inkvellum-pool" as const] : [])];
     this.maxBorrow = options.maxBorrow ?? 5_000_000n;
     this.autoBorrow = options.autoBorrow;
     this.retryMs = options.retryMs ?? 1_000;
@@ -88,16 +88,16 @@ export class VellumClient {
   /** The most this request would cost this agent, from its balance or its wallet. Free, and signs nothing. */
   async estimate(params: ChatParams): Promise<{ max_cost_usd: string; spread_bps: number | null; within_call_limit: boolean }> {
     const { challenge, option } = await this.quote(params);
-    const vellum = challenge.extensions?.vellum as { spreadBps?: number } | undefined;
+    const inkVellum = challenge.extensions?.inkvellum as { spreadBps?: number } | undefined;
     const price = pricesOf(challenge, option);
     const amount = price.balanceCovers ? price.balance : price.wallet;
-    return { max_cost_usd: formatAtomic(amount), spread_bps: vellum?.spreadBps ?? null, within_call_limit: amount <= this.guardrails.limits.maxPerCall };
+    return { max_cost_usd: formatAtomic(amount), spread_bps: inkVellum?.spreadBps ?? null, within_call_limit: amount <= this.guardrails.limits.maxPerCall };
   }
 
   /**
    * Pays from the prepaid balance when it covers the quote, otherwise from the wallet. With auto-borrow on,
    * an empty wallet borrows and the call carries on: from the wallet after a Tydro draw, since that is real USDC,
-   * or from the prepaid balance after a Vellum pool draw.
+   * or from the prepaid balance after an inkVellum pool draw.
    */
   async chat(params: ChatParams): Promise<ChatResult> {
     if (!this.payer) throw new Error("Set AGENT_PRIVATE_KEY to a wallet holding USDC or USD₮0 on Ink to make paid calls.");
@@ -230,13 +230,13 @@ export class VellumClient {
     if (available < amount) throw new NotSentError(`The credit line has $${formatAtomic(available)} available, less than the $${formatAtomic(amount)} needed.`);
     this.guardrails.bookDraw(randomUUID(), amount); // stays booked even if the transaction's fate is unclear
     const loan = await credit.borrow(amount, termDays);
-    return { rail: "vellum-pool" as const, ...loan, amount_usd: formatAtomic(amount), fee_usd: formatAtomic(creditFee(amount, termDays)), term_days: termDays };
+    return { rail: "inkvellum-pool" as const, ...loan, amount_usd: formatAtomic(amount), fee_usd: formatAtomic(creditFee(amount, termDays)), term_days: termDays };
   }
 
   /** The USDC lands in the agent's wallet; the debt is the sponsor's. */
   private async borrowOnTydro(amount: bigint) {
     const line = this.requireTydro();
-    if (this.asset.address !== USDC.address) throw new Error("Tydro lends USDC, so set VELLUM_PAY_WITH=USDC to use it.");
+    if (this.asset.address !== USDC.address) throw new Error("Tydro lends USDC, so set INKVELLUM_PAY_WITH=USDC to use it.");
     const [position, pool] = await Promise.all([line.position(), this.credit?.position()]);
     this.checkDebt(this.guardrails.tydroDebt(line.delegator) + (pool?.outstanding ?? 0n), amount);
     const need = `$${formatAtomic(amount)}`;
@@ -262,13 +262,13 @@ export class VellumClient {
     }
   }
 
-  /** On Tydro, `amount` defaults to what this agent borrowed and has not repaid. On the Vellum pool, a loan is repaid whole. */
+  /** On Tydro, `amount` defaults to what this agent borrowed and has not repaid. On the inkVellum pool, a loan is repaid whole. */
   async repay({ loanId, amount }: { loanId?: number; amount?: bigint } = {}) {
     const owed = this.tydro ? this.guardrails.tydroDebt(this.tydro.delegator) : 0n;
     const onTydro = loanId === undefined && this.rails[0] === "tydro" && (this.rails.length === 1 || amount !== undefined || owed > 0n);
     if (!onTydro) {
-      if (amount !== undefined) throw new Error("Vellum pool loans are repaid whole. Give a loan_id instead of an amount.");
-      return { rail: "vellum-pool" as const, ...(await this.requireCredit().repay(loanId)) };
+      if (amount !== undefined) throw new Error("inkVellum pool loans are repaid whole. Give a loan_id instead of an amount.");
+      return { rail: "inkvellum-pool" as const, ...(await this.requireCredit().repay(loanId)) };
     }
     const line = this.requireTydro();
     const { usdcDebt } = await line.position();
@@ -306,7 +306,7 @@ export class VellumClient {
     return this.tydro;
   }
   private requireCredit(): CreditLine {
-    if (!this.credit) throw new Error("Borrowing needs AGENT_PRIVATE_KEY and TYDRO_DELEGATOR_ADDRESS, a sponsor who approved this agent on Tydro. (Vellum pool lines need VELLUM_CREDIT_POOL_ADDRESS.)");
+    if (!this.credit) throw new Error("Borrowing needs AGENT_PRIVATE_KEY and TYDRO_DELEGATOR_ADDRESS, a sponsor who approved this agent on Tydro. (inkVellum pool lines need INKVELLUM_CREDIT_POOL_ADDRESS.)");
     return this.credit;
   }
 
@@ -353,7 +353,7 @@ export class VellumClient {
 
 /** A wallet pays the quote, which has a minimum. A prepaid balance has none, so the gateway states its price separately. */
 function pricesOf(challenge: PaymentRequired, option: PaymentRequirements) {
-  const { prepaidBalanceUsd, maxFromBalanceUsd } = (challenge.extensions?.vellum ?? {}) as { prepaidBalanceUsd?: string; maxFromBalanceUsd?: string };
+  const { prepaidBalanceUsd, maxFromBalanceUsd } = (challenge.extensions?.inkvellum ?? {}) as { prepaidBalanceUsd?: string; maxFromBalanceUsd?: string };
   const wallet = BigInt(option.amount);
   const balance = maxFromBalanceUsd ? parseUnits(maxFromBalanceUsd, 6) : wallet;
   return { wallet, balance, balanceCovers: prepaidBalanceUsd !== undefined && parseUnits(prepaidBalanceUsd, 6) >= balance };
@@ -366,7 +366,7 @@ const errorMessage = async (res: Response) => (await refusal(res)).message;
 
 /** `unpaid` only if the gateway itself says so. A crash, or an error page from something in between, leaves it open. */
 async function refusal(res: Response): Promise<{ message: string; unpaid: boolean }> {
-  const body = (await res.json().catch(() => null)) as { error?: string | { message?: string }; extensions?: { vellum?: { paymentMayLand?: boolean } } } | null;
+  const body = (await res.json().catch(() => null)) as { error?: string | { message?: string }; extensions?: { inkvellum?: { paymentMayLand?: boolean } } } | null;
   const message = typeof body?.error === "string" ? body.error : body?.error?.message;
-  return { message: message ?? res.statusText, unpaid: message !== undefined && res.status !== 500 && !body?.extensions?.vellum?.paymentMayLand };
+  return { message: message ?? res.statusText, unpaid: message !== undefined && res.status !== 500 && !body?.extensions?.inkvellum?.paymentMayLand };
 }

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { BRAND, DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_RPC_URLS, TYDRO_CREDIT_START_BLOCK } from "@vellum-ink/config";
+import { BRAND, DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_RPC_URLS, TYDRO_CREDIT_START_BLOCK } from "@inkvellum/config";
 import { getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { z } from "zod";
 
@@ -46,14 +46,14 @@ const schema = z.object({
   PRIVATE_CONTEXT_LENGTH: def(z.coerce.number().int().positive(), 128_000),
 
   UPSTREAM_TIMEOUT_MS: def(z.coerce.number().int().positive(), 300_000),
-  DATABASE_URL: def(z.string(), "file:./vellum.db"),
+  DATABASE_URL: def(z.string(), "file:./inkvellum.db"),
 
   VAULT_ADDRESSES: opt(list.pipe(z.array(address))),
   VAULT_DEPLOY_BLOCK: def(z.coerce.bigint(), "0"),
 
-  VELLUM_CREDIT_POOL_ADDRESS: opt(address),
-  VELLUM_CREDIT_POOL_DEPLOY_BLOCK: def(z.coerce.bigint(), "0"),
-  VELLUM_SEAT_VAULT_ADDRESS: opt(address),
+  INKVELLUM_CREDIT_POOL_ADDRESS: opt(address),
+  INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK: def(z.coerce.bigint(), "0"),
+  INKVELLUM_SEAT_VAULT_ADDRESS: opt(address),
   /** Blocks to wait before a draw becomes spendable. */
   CREDIT_CONFIRMATIONS: def(z.coerce.number().int().min(0).max(1_000), 1),
   /** Delegated Tydro loans before this block are not counted in credit scores. */
@@ -79,7 +79,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   }
   // Scanning Ink from block 0 would take tens of thousands of requests.
   if (env.VAULT_ADDRESSES?.length && !env.VAULT_DEPLOY_BLOCK) throw new Error("VAULT_DEPLOY_BLOCK is needed with VAULT_ADDRESSES");
-  if (env.VELLUM_CREDIT_POOL_ADDRESS && !env.VELLUM_CREDIT_POOL_DEPLOY_BLOCK) throw new Error("VELLUM_CREDIT_POOL_DEPLOY_BLOCK is needed with VELLUM_CREDIT_POOL_ADDRESS");
+  if (env.INKVELLUM_CREDIT_POOL_ADDRESS && !env.INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK) throw new Error("INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK is needed with INKVELLUM_CREDIT_POOL_ADDRESS");
   if (!env.ROUTER_SIGNING_KEY) {
     console.warn("[gateway] ROUTER_SIGNING_KEY is not set: using a throwaway key, so receipts will not verify after a restart.");
   }

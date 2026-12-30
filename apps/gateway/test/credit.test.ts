@@ -1,4 +1,4 @@
-import { creditMessage, vouchConsent, type AgentCredit, type PoolCredit } from "@vellum-ink/config";
+import { creditMessage, vouchConsent, type AgentCredit, type PoolCredit } from "@inkvellum/config";
 import type { PaymentRequired } from "@x402/core/types";
 import { getAddress, zeroAddress, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -26,7 +26,7 @@ beforeEach(async () => {
     availableCredit: 0n, ownerOf: agent, lineOf: line, openLoansOf: [], qualifiedLoans: 1n, largeQualifiedLoans: 0n, enrolledAt: 1_800_000_000n, hasCleanRecord: true,
     nonces: 0n, totalAssets: 100_000_000n, idleAssets: 95_000_000n, lent: 5_000_000n, reserveFree: 0n,
   };
-  t = await setup({ VELLUM_CREDIT_POOL_ADDRESS: POOL, VELLUM_CREDIT_POOL_DEPLOY_BLOCK: "10", VAULT_ADDRESSES: VAULT, VAULT_DEPLOY_BLOCK: "10" });
+  t = await setup({ INKVELLUM_CREDIT_POOL_ADDRESS: POOL, INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK: "10", VAULT_ADDRESSES: VAULT, VAULT_DEPLOY_BLOCK: "10" });
   const token = t.client.readContract.getMockImplementation()!;
   t.client.readContract.mockImplementation((async (a: { address: string; functionName: string }) => (a.address === POOL ? chain[a.functionName] : token(a))) as never);
   // Like the real node: filters by address and event, and refuses wide ranges.
@@ -94,13 +94,13 @@ describe("indexing", () => {
     expect(await t.store.usage(agent, 0)).toEqual({ paidCalls: 0, distinctPayers: 1 });
   });
   it("needs the deploy block", async () => {
-    await expect(setup({ VELLUM_CREDIT_POOL_ADDRESS: POOL })).rejects.toThrow(/DEPLOY_BLOCK/);
+    await expect(setup({ INKVELLUM_CREDIT_POOL_ADDRESS: POOL })).rejects.toThrow(/DEPLOY_BLOCK/);
   });
 });
 
 describe("credit endpoints", () => {
   it("hints at available credit in the 402, and only then", async () => {
-    const hint = async (headers = {}) => ((await (await t.post(chat, headers)).json()) as PaymentRequired).extensions?.vellum_credit;
+    const hint = async (headers = {}) => ((await (await t.post(chat, headers)).json()) as PaymentRequired).extensions?.inkvellum_credit;
     expect(await hint({ "x-payer-address": agent })).toBeUndefined();
     chain.availableCredit = 5_000_000n;
     expect(await hint()).toBeUndefined();

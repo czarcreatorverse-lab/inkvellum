@@ -1,5 +1,5 @@
 "use client";
-import { CREDIT_RULES, CREDIT_TERMS, creditFee, creditPoolAbi, erc20Abi, ink, USDC, vouchConsent, type AgentCredit } from "@vellum-ink/config";
+import { CREDIT_RULES, CREDIT_TERMS, creditFee, creditPoolAbi, erc20Abi, ink, USDC, vouchConsent, type AgentCredit } from "@inkvellum/config";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatUnits, isAddress, isAddressEqual, parseUnits, type Address } from "viem";
@@ -16,7 +16,7 @@ const dollars = (units: bigint, digits = 2) => money(Number(units) / 1e6, digits
 const usd = (text: string) => money(Number(text));
 const toUnits = (text: string) => (/^\d+(\.\d{1,6})?$/.test(text) ? parseUnits(text, 6) : 0n);
 
-const RAILS = ["Tydro Delegation (Live)", CREDIT_POOL ? "Vellum Pool v2" : "Vellum Pool v2 · Post-Audit"] as const;
+const RAILS = ["Tydro Delegation (Live)", CREDIT_POOL ? "inkVellum Pool v2" : "inkVellum Pool v2 · Post-Audit"] as const;
 
 /** Two ways to borrow: Tydro's own delegation, live now, and our credit pool once it has been audited. */
 export function CreditDesk({ renderedAt, apr }: { renderedAt: number; apr: number | null }) {
@@ -36,7 +36,7 @@ function PoolDesk({ renderedAt }: { renderedAt: number }) {
   const credit = useQuery({ queryKey: ["credit", agent], queryFn: () => getPoolLine(agent!), enabled: Boolean(CREDIT_POOL && agent), refetchInterval: 15_000 });
   return (
     <>
-      {!CREDIT_POOL && <p className="frame px-6 py-4">Fixed-rate lines at 1% per 30 days. They open once the Vellum credit pool has been independently audited.</p>}
+      {!CREDIT_POOL && <p className="frame px-6 py-4">Fixed-rate lines at 1% per 30 days. They open once the inkVellum credit pool has been independently audited.</p>}
       <BorrowForm agent={agent} credit={credit.data} renderedAt={renderedAt} />
       {CREDIT_POOL && address && (
         <div className="mt-6 max-w-xl">

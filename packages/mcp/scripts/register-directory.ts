@@ -2,9 +2,9 @@
  * Lists the gateway in INKgentic's onchain Directory.
  * Prints what it would do by default; add --send to submit. The wallet needs a little ETH on Ink.
  *
- *   pnpm --filter @vellum-ink/mcp register [--send]
+ *   pnpm --filter @inkvellum/mcp register [--send]
  */
-import { BRAND, explorerTx, ink, INKGENTIC_DIRECTORY, inkgenticDirectoryAbi } from "@vellum-ink/config";
+import { BRAND, explorerTx, ink, INKGENTIC_DIRECTORY, inkgenticDirectoryAbi } from "@inkvellum/config";
 import { createPublicClient, createWalletClient, formatEther, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 

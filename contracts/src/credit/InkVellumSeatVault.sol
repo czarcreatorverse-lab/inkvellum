@@ -5,16 +5,16 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {VellumCreditPool} from "./VellumCreditPool.sol";
+import {InkVellumCreditPool} from "./InkVellumCreditPool.sol";
 
-/// @title Vellum Seat Vault
+/// @title inkVellum Seat Vault
 /// @notice An agent's owner stakes $VLM for a larger, treasury-backed line. UNAUDITED.
 ///
 /// One seat backs one agent and stays locked while its line is open. On default the whole seat is
 /// slashed to the treasury before the pool's reserve pays, so the same stake is never relied on twice.
 /// There is no price oracle: the reserve backs each line in USDC, and the stake is a deterrent whose
 /// market value the stake sizes must track.
-contract VellumSeatVault is Ownable2Step, ReentrancyGuard {
+contract InkVellumSeatVault is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     struct Seat {
@@ -32,7 +32,7 @@ contract VellumSeatVault is Ownable2Step, ReentrancyGuard {
     uint256 public constant T2_LOANS = 3;
 
     IERC20 public immutable vlm;
-    VellumCreditPool public immutable creditPool;
+    InkVellumCreditPool public immutable creditPool;
     address public treasury;
     /// @notice $VLM needed for each tier. Changes apply to new stakes and upgrades only.
     uint256 public t1Stake;
@@ -51,7 +51,7 @@ contract VellumSeatVault is Ownable2Step, ReentrancyGuard {
     error BadStake();
     error ZeroAddress();
 
-    constructor(IERC20 vlm_, VellumCreditPool creditPool_, address owner_, address treasury_, uint256 t1, uint256 t2)
+    constructor(IERC20 vlm_, InkVellumCreditPool creditPool_, address owner_, address treasury_, uint256 t1, uint256 t2)
         Ownable(owner_)
     {
         vlm = vlm_;

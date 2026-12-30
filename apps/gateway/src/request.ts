@@ -1,4 +1,4 @@
-import { estimateTokens, type ModelSpec } from "@vellum-ink/config";
+import { estimateTokens, type ModelSpec } from "@inkvellum/config";
 import { z } from "zod";
 
 /** Labels have no use for more, and every character sent on has to be paid for. */

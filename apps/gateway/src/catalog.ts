@@ -1,4 +1,4 @@
-import { formatAtomic, HOLDER_SPREAD_BPS, MODELS, type CatalogResponse, type ModelPricing, type ModelSpec } from "@vellum-ink/config";
+import { formatAtomic, HOLDER_SPREAD_BPS, MODELS, type CatalogResponse, type ModelPricing, type ModelSpec } from "@inkvellum/config";
 import { z } from "zod";
 import type { Env } from "./env";
 
@@ -47,7 +47,7 @@ export class Catalog {
   constructor(private readonly env: Env, private readonly fetcher: typeof fetch = fetch) {
     this.models = MODELS.map((m) => ({ ...m }));
     this.models.push({
-      id: "vellum-private", name: env.PRIVATE_MODEL ?? "Private (TEE)", tier: "private",
+      id: "inkvellum-private", name: env.PRIVATE_MODEL ?? "Private (TEE)", tier: "private",
       contextLength: env.PRIVATE_CONTEXT_LENGTH, maxOutputTokens: Math.min(32_000, env.PRIVATE_CONTEXT_LENGTH),
       pricing: { input: env.PRIVATE_INPUT_USD_PER_1M, output: env.PRIVATE_OUTPUT_USD_PER_1M },
     });
@@ -96,7 +96,7 @@ export class Catalog {
       prices_updated_at: this.updatedAt ? new Date(this.updatedAt).toISOString() : null,
       min_wallet_charge_usd: formatAtomic(this.env.MIN_CHARGE_USD),
       data: this.models.map((m) => ({
-        id: m.id, object: "model", owned_by: "vellum-ink", name: m.name, tier: m.tier, available: this.available(m),
+        id: m.id, object: "model", owned_by: "inkvellum", name: m.name, tier: m.tier, available: this.available(m),
         context_length: m.contextLength, max_output_tokens: m.maxOutputTokens,
         pricing: { unit: "usd_per_1m_tokens", wholesale: m.pricing, default_spread_bps: this.env.SPREAD_BPS, holder_spread_bps: HOLDER_SPREAD_BPS },
       })),

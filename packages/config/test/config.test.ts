@@ -1,5 +1,6 @@
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
+import { SAMPLE_RECEIPT } from "../../../apps/web/lib/sample";
 import {
   canonicalJson, chargeAtomic, estimateTokens, formatPicoUsd, receiptMessage, verifyReceipt, wholesalePico,
   type InferenceReceipt, type ReceiptBody,
@@ -53,6 +54,11 @@ describe("receipts", async () => {
   const receipt: InferenceReceipt = { ...body, signature: await account.signMessage({ message: receiptMessage(body) }) };
   it("does not depend on key order", () => expect(canonicalJson({ b: 1, a: [{ d: 1, c: null }] })).toBe('{"a":[{"c":null,"d":1}],"b":1}'));
   it("accepts the real thing", async () => expect((await verifyReceipt(receipt, account.address)).valid).toBe(true));
+  it("signs under the new name, and still accepts a real receipt from before the rename", async () => {
+    expect(receiptMessage(body)).toMatch(/^inkVellum receipt v1\n/);
+    expect((await verifyReceipt(SAMPLE_RECEIPT, SAMPLE_RECEIPT.signer)).valid).toBe(true);
+    expect((await verifyReceipt({ ...SAMPLE_RECEIPT, model: "x" }, SAMPLE_RECEIPT.signer)).valid).toBe(false);
+  });
   it("rejects tampering, strangers and junk", async () => {
     expect((await verifyReceipt({ ...receipt, model: "x" }, account.address)).valid).toBe(false);
     expect((await verifyReceipt(receipt, "0x2D270e6886d130D724215A266106e6832161EAEd")).valid).toBe(false);

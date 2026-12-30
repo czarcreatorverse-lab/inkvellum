@@ -1,4 +1,4 @@
-import { creditMessage } from "@vellum-ink/config";
+import { creditMessage } from "@inkvellum/config";
 import { getAddress, verifyMessage, type Address, type Hex } from "viem";
 import { z } from "zod";
 

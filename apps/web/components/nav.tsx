@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { REPO_URL } from "@/lib/site";
-import { VellumMark } from "./VellumMark";
+import { InkVellumMark } from "./InkVellumMark";
 
 const LINKS = [["/#pricing", "Pricing"], ["/credit", "Credit"], ["/yield", "Yield"], ["/verify", "Verify"], ["/integrations", "Integrate"], ["/docs", "Docs"]] as const;
 
@@ -14,7 +14,7 @@ export function Nav() {
   return (
     <header className="wrap pt-3 md:pt-5">
       <nav aria-label="Main" className="frame flex flex-wrap items-center gap-2 p-2 md:rounded-full">
-        <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-full pr-3 pl-2.5 text-lg font-semibold tracking-tight whitespace-nowrap [word-spacing:0.12em] hover:text-violet" aria-label="vellum ink, home"><VellumMark size={26} />vellum ink</Link>
+        <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-full pr-3 pl-2.5 text-lg font-semibold tracking-tight whitespace-nowrap hover:text-violet" aria-label="inkVellum, home"><InkVellumMark size={26} />inkVellum</Link>
         <button type="button" className="pill ml-auto md:hidden" aria-expanded={open} aria-controls="nav-links" onClick={() => setOpen(!open)}>{open ? "Close" : "Menu"}</button>
         <ul id="nav-links" className={`${open ? "grid" : "hidden"} w-full grid-cols-2 gap-2 md:flex md:w-auto`}>
           {LINKS.map(([href, label]) => (

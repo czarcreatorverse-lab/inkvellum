@@ -8,6 +8,6 @@ import { createServer } from "./server";
 try {
   await createServer(clientFromEnv(), version).connect(new StdioServerTransport());
 } catch (e) {
-  console.error(`vellum-ink-mcp: ${(e as Error).message}`);
+  console.error(`inkvellum-mcp: ${(e as Error).message}`);
   process.exit(1);
 }

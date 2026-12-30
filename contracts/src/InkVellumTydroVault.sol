@@ -9,7 +9,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IAavePool} from "./IAavePool.sol";
 
-/// @title Vellum Tydro Vault
+/// @title inkVellum Tydro Vault
 /// @notice Deposits earn Tydro interest, and that interest buys AI inference credits. UNAUDITED.
 ///
 /// One share is always one unit of deposited principal, so `totalSupply()` is the total principal.
@@ -19,7 +19,7 @@ import {IAavePool} from "./IAavePool.sol";
 /// (up to 20%) and the two payout addresses.
 ///
 /// Withdrawals depend on Tydro: if its pool is fully borrowed or suffers a loss, they wait on it.
-contract VellumTydroVault is ERC4626, Ownable2Step, ReentrancyGuard {
+contract InkVellumTydroVault is ERC4626, Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using Math for uint256;
 
@@ -57,7 +57,7 @@ contract VellumTydroVault is ERC4626, Ownable2Step, ReentrancyGuard {
     error PrincipalAtRisk();
 
     constructor(IERC20Metadata asset_, IAavePool pool_, address owner_, address creditTreasury_, address feeRecipient_)
-        ERC20(string.concat("Vellum Tydro ", asset_.symbol()), string.concat("vt", asset_.symbol()))
+        ERC20(string.concat("InkVellum Tydro ", asset_.symbol()), string.concat("vt", asset_.symbol()))
         ERC4626(asset_)
         Ownable(owner_)
     {

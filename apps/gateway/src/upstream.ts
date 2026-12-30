@@ -1,4 +1,4 @@
-import type { DirectProvider, ModelSpec } from "@vellum-ink/config";
+import type { DirectProvider, ModelSpec } from "@inkvellum/config";
 import type { Env } from "./env";
 import type { ChatRequest } from "./request";
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHead } from "@/components/art";
 import { Verifier } from "@/components/verifier";
 
-export const metadata: Metadata = { title: "Verify a receipt", description: "Check a Vellum Ink receipt's signature, token counts and payment." };
+export const metadata: Metadata = { title: "Verify a receipt", description: "Check an inkVellum receipt's signature, token counts and payment." };
 
 export default function VerifyPage() {
   return (

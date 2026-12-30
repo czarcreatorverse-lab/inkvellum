@@ -1,4 +1,4 @@
-import { DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_CHAIN_ID, MIN_HEALTH_FACTOR, PROTOCOL_FEE_BPS } from "@vellum-ink/config";
+import { DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, INK_CHAIN_ID, MIN_HEALTH_FACTOR, PROTOCOL_FEE_BPS } from "@inkvellum/config";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -7,7 +7,7 @@ import { Code } from "@/components/code";
 import { CREDIT_POOL, GATEWAY_URL, NPM_URL, RECEIPT_SIGNER, REPO_URL, VAULTS, VLM_TOKEN } from "@/lib/site";
 import { CURL, mcpConfig } from "@/lib/snippets";
 
-export const metadata: Metadata = { title: "Docs", description: "How Vellum Ink works: paying per call, prices, receipts, spend limits, credit, the API and its errors." };
+export const metadata: Metadata = { title: "Docs", description: "How inkVellum works: paying per call, prices, receipts, spend limits, credit, the API and its errors." };
 
 const SECTIONS = [
   ["start", "Quick start"], ["payment", "How a call is paid"], ["prices", "Prices"], ["requests", "Requests"], ["receipts", "Receipts"], ["limits", "Spend limits"],
@@ -43,7 +43,7 @@ export default function Docs() {
   return (
     <div className="wrap">
       <PageHead title="Docs" motif="docs">
-        <p>Vellum Ink lets an agent pay for AI models one call at a time, from its own wallet on Ink. This page explains how that works. For setup code and addresses, see <Link href="/integrations" className="link">Integrate</Link>.</p>
+        <p>inkVellum lets an agent pay for AI models one call at a time, from its own wallet on Ink. This page explains how that works. For setup code and addresses, see <Link href="/integrations" className="link">Integrate</Link>.</p>
       </PageHead>
       <div className="mt-3 grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="min-w-0 [scrollbar-width:none] max-lg:overflow-x-auto">
@@ -56,7 +56,7 @@ export default function Docs() {
             <P>To pay for calls, make a new wallet for the agent and send it a small amount of USDC or USD₮0 on Ink (chain {INK_CHAIN_ID}). Then add this to Cursor, Claude Code or any other MCP client.</P>
             <Code label="MCP settings">{mcpConfig()}</Code>
             <Warn>Use a wallet that holds only what the agent may spend. Never put your main wallet’s private key in a settings file.</Warn>
-            <P>Prefer code? The <Link href="/integrations#openai" className="link">OpenAI SDK</Link> works with a small payment wrapper, and <a href={NPM_URL} className="link">@vellum-ink/mcp</a> can also be used from TypeScript.</P>
+            <P>Prefer code? The <Link href="/integrations#openai" className="link">OpenAI SDK</Link> works with a small payment wrapper, and <a href={NPM_URL} className="link">@inkvellum/mcp</a> can also be used from TypeScript.</P>
           </Section>
 
           <Section id="payment">
@@ -108,10 +108,10 @@ export default function Docs() {
               ["MAX_USD_PER_CALL", "The most it will sign for one call. The default is $0.25."],
               ["MAX_USD_PER_DAY", "The most it will spend in any 24 hours. The default is $5."],
               ["Repeat check", "Always on. It refuses the 9th identical call within 10 minutes, so a stuck agent stops spending."],
-              ["VELLUM_PAY_WITH", "USDC or USDT0. The default is USDC."],
-              ["VELLUM_RECEIPT_SIGNER", "Optional. Accepts only receipts signed by this address."],
+              ["INKVELLUM_PAY_WITH", "USDC or USDT0. The default is USDC."],
+              ["INKVELLUM_RECEIPT_SIGNER", "Optional. Accepts only receipts signed by this address."],
             ]} />
-            <P>Spending is recorded in <C>~/.vellum-ink/ledger.json</C>. These limits belong to the MCP server, not to the wallet: anyone who has the private key can spend without them.</P>
+            <P>Spending is recorded in <C>~/.inkvellum/ledger.json</C>. These limits belong to the MCP server, not to the wallet: anyone who has the private key can spend without them.</P>
           </Section>
 
           <Section id="tools">
@@ -126,7 +126,7 @@ export default function Docs() {
               ["borrow_for_inference", "Borrows USDC. This creates a real debt."],
               ["repay_loan", "Repays USDC from the agent’s wallet."],
               ["top_up_credits", "Buys prepaid credit. The gateway does not sell it yet."],
-              ["upgrade_credit_line", `Raises a Vellum pool line.${CREDIT_POOL ? "" : " The pool is not open yet."}`],
+              ["upgrade_credit_line", `Raises an inkVellum pool line.${CREDIT_POOL ? "" : " The pool is not open yet."}`],
             ]} />
           </Section>
 
@@ -138,7 +138,7 @@ export default function Docs() {
               "The limit is used up as the agent borrows. Repaying lowers the debt but does not refill the limit.",
               `Our tools refuse a loan that would take the sponsor’s health factor below ${MIN_HEALTH_FACTOR}. Tydro itself does not, so anyone with the agent’s key could borrow up to the full limit.`,
               "The agent needs a little ETH on Ink to borrow and repay.",
-              <>Automatic borrowing is off by default. With <C>VELLUM_AUTO_BORROW</C> set to <C>true</C>, the agent borrows when its wallet cannot cover a call, and stops at <C>MAX_BORROW_USD</C> ($5 by default). It never repays by itself.</>,
+              <>Automatic borrowing is off by default. With <C>INKVELLUM_AUTO_BORROW</C> set to <C>true</C>, the agent borrows when its wallet cannot cover a call, and stops at <C>MAX_BORROW_USD</C> ($5 by default). It never repays by itself.</>,
             ]} />
           </Section>
 
@@ -147,7 +147,7 @@ export default function Docs() {
             <Terms mono={false} rows={[
               ["Money at risk, up to 300", "Loans repaid that someone else stood to lose. Tydro loans count here once held for 7 days."],
               ["Loans held a week, up to 200", "20 points for each loan held 7 days or more and repaid, and a few for shorter ones."],
-              ["Sponsor backing, up to 150", "How much an outside sponsor is backing now, on the Vellum pool."],
+              ["Sponsor backing, up to 150", "How much an outside sponsor is backing now, on the inkVellum pool."],
               ["x402 activity, up to 150", "Paid calls, and wallets that paid this one, in the last 30 days."],
               ["Account age, up to 100", "Days since its first loan or line. Full marks at 90 days, and none after a default."],
               ["Vouching, up to 100", "Loans this wallet backed for others that were repaid or covered."],
@@ -191,7 +191,7 @@ export default function Docs() {
               ["Prepaid credit", "Not open yet."],
               ["$VLM holder rate", VLM_TOKEN ? "Live. Wallets holding enough $VLM pay no markup." : `Not live. There is no $VLM token yet, so every wallet pays the standard ${spread}.`],
               ["Yield vault", VAULTS.USDC ? "Live." : `Closed until its contract has been independently audited. It is planned to keep ${PROTOCOL_FEE_BPS / 100}% of the interest as a fee.`],
-              ["Vellum credit pool", CREDIT_POOL ? "Live." : "Closed until its contract has been independently audited."],
+              ["inkVellum credit pool", CREDIT_POOL ? "Live." : "Closed until its contract has been independently audited."],
             ]} />
             <P>The code is public on <a href={REPO_URL} className="link">GitHub</a>, where you can also report a problem.</P>
           </Section>

@@ -1,6 +1,6 @@
 import {
   eip3009Abi, erc20Abi, findAsset, ink, INK_NETWORK, PAYMENT_ASSETS, TRANSFER_WITH_AUTHORIZATION_TYPES, type PaymentAsset,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import type { PaymentPayload, PaymentRequired, PaymentRequirements, SettleResponse, VerifyResponse } from "@x402/core/types";
 import { createWalletClient, getAddress, isAddressEqual, isHash, parseAbi, parseEventLogs, parseSignature, recoverTypedDataAddress, type Address, type Hex } from "viem";
 import { nonceManager, privateKeyToAccount } from "viem/accounts";
@@ -53,7 +53,7 @@ export function buildPaymentRequired(args: { url: string; amount: bigint; payTo:
   return {
     x402Version: 2,
     error: args.error,
-    resource: { url: args.url, description: args.description ?? "Vellum Ink inference, paid per call", mimeType: "application/json" },
+    resource: { url: args.url, description: args.description ?? "inkVellum inference, paid per call", mimeType: "application/json" },
     accepts: buildRequirements(args.amount, args.payTo),
     extensions: args.extensions,
   };

@@ -1,7 +1,7 @@
 import {
   computeScore, CREDIT_RULES, creditPoolAbi, describeDelegation, formatAtomic, LINE_KINDS, readBorrowApr, readTydroPosition, replay, TYDRO_POOL, vouchConsent,
   type AgentCredit, type AgentCreditReply, type CreditLoan, type DelegatedLoan, type OpenLoan, type PoolCredit, type PoolCreditReply, type PoolEvent, type TydroDelegation,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import type { Hono } from "hono";
 import { BaseError, getAddress, isAddress, isAddressEqual, recoverTypedDataAddress, zeroAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
@@ -23,7 +23,7 @@ export class CreditLines {
   private readonly hints = new Map<string, { value: bigint; expires: number }>();
   constructor(private readonly env: Env, private readonly client: InkClient, private readonly store: Store, private readonly indexer: Indexer) {}
 
-  private get pool(): Address | undefined { return this.env.VELLUM_CREDIT_POOL_ADDRESS; }
+  private get pool(): Address | undefined { return this.env.INKVELLUM_CREDIT_POOL_ADDRESS; }
 
   /** Added to a 402 when the caller has credit to draw. Never delays or breaks a quote for long: errors mean no hint. */
   async hint(agent: Address | undefined): Promise<CreditHint | undefined> {
@@ -51,14 +51,14 @@ export class CreditLines {
       qualified: l.qualified, borrow_tx: l.borrowTx, repay_tx: l.closeTx,
     }));
 
-  /** Works with or without a VellumCreditPool. */
+  /** Works with or without an InkVellumCreditPool. */
   async agentReply(agent: Address, delegator?: Address): Promise<AgentCreditReply> {
     const [usdcBorrowApr, tydro, events] = await Promise.all([this.apr(), delegator && this.tydro(delegator, agent), this.store.poolEvents()]);
     const shared = { usdcBorrowApr, tydro_loans: this.delegatedLoans(events, agent), ...(tydro ? { tydro } : {}) };
-    if (this.pool) return { ...(await this.agent(agent)), ...shared, mode: "vellum-pool", vellumPoolLive: true };
+    if (this.pool) return { ...(await this.agent(agent)), ...shared, mode: "inkvellum-pool", inkVellumPoolLive: true };
     const [usage, balance] = await Promise.all([this.store.usage(agent, Date.now() - WINDOW_MS), this.store.creditBalance(agent)]);
     return {
-      ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, vellumPoolLive: false, agent, inference_balance_usd: formatAtomic(balance),
+      ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, inkVellumPoolLive: false, agent, inference_balance_usd: formatAtomic(balance),
       score: computeScore(agent, events, usage, Math.floor(Date.now() / 1000)),
     };
   }
@@ -66,7 +66,7 @@ export class CreditLines {
   async poolReply(delegator?: Address, agent?: Address): Promise<PoolCreditReply> {
     const [usdcBorrowApr, tydro] = await Promise.all([this.apr(), delegator && this.tydro(delegator, agent ?? delegator)]);
     const shared = { usdcBorrowApr, ...(tydro ? { tydro } : {}) };
-    return this.pool ? { ...(await this.summary()), ...shared, mode: "vellum-pool", vellumPoolLive: true } : { ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, vellumPoolLive: false };
+    return this.pool ? { ...(await this.summary()), ...shared, mode: "inkvellum-pool", inkVellumPoolLive: true } : { ...shared, mode: "tydro-delegation", pool: TYDRO_POOL, inkVellumPoolLive: false };
   }
 
   /** The rate is extra information here, so an unreachable node must not fail the whole answer. */
@@ -135,7 +135,7 @@ export class CreditLines {
       return line.kind === 0 ? r : null;
     }));
     return {
-      pool: address, seat_vault: this.env.VELLUM_SEAT_VAULT_ADDRESS ?? null, tvl_usd: formatAtomic(tvl), idle_usd: formatAtomic(idle), lent_usd: formatAtomic(lent), reserve_free_usd: formatAtomic(reserve),
+      pool: address, seat_vault: this.env.INKVELLUM_SEAT_VAULT_ADDRESS ?? null, tvl_usd: formatAtomic(tvl), idle_usd: formatAtomic(idle), lent_usd: formatAtomic(lent), reserve_free_usd: formatAtomic(reserve),
       active_loans: count("open"), loans_total: loans.length, loans_repaid: repaid, loans_defaulted: defaulted, repayment_rate: repaid + defaulted ? repaid / (repaid + defaulted) : null,
       sponsor_requests: live.filter((r) => r !== null).map((r) => ({
         agent: r.agent as Address, owner: r.owner as Address, limit_usd: formatAtomic(BigInt(r.limitUnits)), nonce: r.nonce, signature: r.signature as Hex, requested_at: new Date(r.createdAt).toISOString(),

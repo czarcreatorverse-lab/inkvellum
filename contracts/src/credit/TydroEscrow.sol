@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {VellumTydroVault} from "../VellumTydroVault.sol";
+import {InkVellumTydroVault} from "../InkVellumTydroVault.sol";
 
 /// @notice Holds one Tydro line's vault shares. The vault tracks yield per holder, so giving each
 /// line its own holder keeps its yield and collateral apart from every other line's.
@@ -11,7 +11,7 @@ contract TydroEscrow {
     using SafeERC20 for IERC20;
 
     address private immutable _creditPool;
-    VellumTydroVault private immutable _vault;
+    InkVellumTydroVault private immutable _vault;
 
     error NotCreditPool();
 
@@ -20,7 +20,7 @@ contract TydroEscrow {
         _;
     }
 
-    constructor(VellumTydroVault vault) {
+    constructor(InkVellumTydroVault vault) {
         _creditPool = msg.sender;
         _vault = vault;
         vault.setYieldReceiver(address(this));

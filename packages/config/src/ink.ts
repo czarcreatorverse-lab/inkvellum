@@ -1,7 +1,7 @@
 import { defineChain, parseAbi, type Address } from "viem";
 
 export const BRAND = {
-  name: "Vellum Ink",
+  name: "inkVellum",
   ticker: "$VLM",
   defaultSiteUrl: "https://www.usevellum.ink",
 } as const;
@@ -94,7 +94,7 @@ export const inkgenticDirectoryAbi = parseAbi([
   "function entryOf(address agent) view returns (Entry e, bytes keys)",
 ]);
 
-export const vellumVaultAbi = parseAbi([
+export const inkVellumVaultAbi = parseAbi([
   "function deposit(uint256 assets,address receiver) returns (uint256)",
   "function withdraw(uint256 assets,address receiver,address owner) returns (uint256)",
   "function harvestYield(address user) returns (uint256 netCredit,uint256 protocolFee)",

@@ -1,5 +1,5 @@
 "use client";
-import { callCostUsd, dailyCreditUsd, PAYMENT_ASSETS, PROTOCOL_FEE_BPS, TIERS, TYPICAL_CALL, type CatalogEntry, type Tier } from "@vellum-ink/config";
+import { callCostUsd, dailyCreditUsd, PAYMENT_ASSETS, PROTOCOL_FEE_BPS, TIERS, TYPICAL_CALL, type CatalogEntry, type Tier } from "@inkvellum/config";
 import { useState } from "react";
 import type { Market } from "@/lib/data";
 import { money, VAULTS, VLM_TOKEN } from "@/lib/site";
