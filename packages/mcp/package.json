@@ -1,6 +1,6 @@
 {
-  "name": "@inkvellum/mcp",
-  "version": "0.2.1",
+  "name": "@vellum-ink/mcp",
+  "version": "0.3.0",
   "description": "MCP server and SDK for inkVellum: pay-per-call AI inference on Ink, with spend limits built in.",
   "license": "MIT",
   "type": "module",

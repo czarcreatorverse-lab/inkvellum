@@ -1,7 +1,7 @@
 /**
  * Borrows and repays through the real MCP client on a local copy of Ink, so no real money moves:
  *   anvil --fork-url https://rpc-qnd.inkonchain.com --port 8599 --block-time 1
- *   pnpm --filter @inkvellum/mcp check:tydro
+ *   pnpm --filter @vellum-ink/mcp check:tydro
  */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

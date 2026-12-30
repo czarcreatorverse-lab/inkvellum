@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CREDIT_RULES, INK_RPC_URLS, PAYMENT_ASSETS } from "@inkvellum/config";
@@ -15,15 +16,24 @@ function usd(name: string, value: string | undefined, fallback: string): bigint 
   return parseUnits(text, 6);
 }
 
+/** Reads INKVELLUM_<name>, or VELLUM_<name> as it was called up to 0.2.0, so an upgrade never drops a setting such as a pinned signer. */
+const setting = (env: Record<string, string | undefined>, name: string) => env[`INKVELLUM_${name}`]?.trim() || env[`VELLUM_${name}`]?.trim();
+
+/** Keeps using the record from before the rename if there is one: starting afresh would reset the daily limit and forget loans. */
+export function defaultLedgerPath(home = homedir()): string {
+  const [current, old] = [".inkvellum", ".vellum-ink"].map((dir) => join(home, dir, "ledger.json")) as [string, string];
+  return !existsSync(current) && existsSync(old) ? old : current;
+}
+
 export function clientFromEnv(env: Record<string, string | undefined> = process.env): InkVellumClient {
   const key = env.AGENT_PRIVATE_KEY?.trim();
   if (key && !/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error("AGENT_PRIVATE_KEY must be a 0x-prefixed 32-byte key");
-  const signer = env.INKVELLUM_RECEIPT_SIGNER?.trim();
+  const signer = setting(env, "RECEIPT_SIGNER");
   if (signer && !isAddress(signer)) throw new Error("INKVELLUM_RECEIPT_SIGNER must be an address");
-  const symbol = env.INKVELLUM_PAY_WITH?.trim().toUpperCase() || "USDC";
+  const symbol = setting(env, "PAY_WITH")?.toUpperCase() || "USDC";
   const asset = PAYMENT_ASSETS.find((a) => a.symbol.replace("₮", "T") === symbol);
   if (!asset) throw new Error("INKVELLUM_PAY_WITH must be USDC or USDT0");
-  const pool = env.INKVELLUM_CREDIT_POOL_ADDRESS?.trim();
+  const pool = setting(env, "CREDIT_POOL_ADDRESS");
   if (pool && !isAddress(pool)) throw new Error("INKVELLUM_CREDIT_POOL_ADDRESS must be an address");
   const delegator = env.TYDRO_DELEGATOR_ADDRESS?.trim();
   if (delegator && !isAddress(delegator)) throw new Error("TYDRO_DELEGATOR_ADDRESS must be an address");
@@ -32,7 +42,7 @@ export function clientFromEnv(env: Record<string, string | undefined> = process.
   if (!["tydro", "inkvellum-pool", "auto"].includes(rail)) throw new Error("CREDIT_RAIL must be tydro, inkvellum-pool or auto");
   if (rail === "tydro" && !delegator) throw new Error("CREDIT_RAIL=tydro needs TYDRO_DELEGATOR_ADDRESS");
   if (rail === "inkvellum-pool" && env.CREDIT_RAIL?.trim() && !pool) throw new Error("CREDIT_RAIL=inkvellum-pool needs INKVELLUM_CREDIT_POOL_ADDRESS");
-  const auto = env.INKVELLUM_AUTO_BORROW?.trim().toLowerCase() || "false";
+  const auto = setting(env, "AUTO_BORROW")?.toLowerCase() || "false";
   if (auto !== "true" && auto !== "false") throw new Error("INKVELLUM_AUTO_BORROW must be true or false");
   if (auto === "true" && !((pool || delegator) && key)) throw new Error("INKVELLUM_AUTO_BORROW needs AGENT_PRIVATE_KEY, and TYDRO_DELEGATOR_ADDRESS or INKVELLUM_CREDIT_POOL_ADDRESS");
   if (auto === "true" && rail !== "inkvellum-pool" && delegator && symbol !== "USDC") throw new Error("Tydro lends USDC, so INKVELLUM_AUTO_BORROW needs INKVELLUM_PAY_WITH=USDC");
@@ -46,13 +56,13 @@ export function clientFromEnv(env: Record<string, string | undefined> = process.
     rail,
     maxBorrow: usd("MAX_BORROW_USD", env.MAX_BORROW_USD, "5"),
     autoBorrow: auto === "true" ? { chunk, termDays: 7 } : undefined,
-    gatewayUrl: env.INKVELLUM_GATEWAY_URL?.trim() || "http://localhost:8787",
+    gatewayUrl: setting(env, "GATEWAY_URL") || "http://localhost:8787",
     privateKey: key ? (key as Hex) : undefined,
     receiptSigner: signer ? getAddress(signer) : undefined,
     asset: asset,
     guardrails: new Guardrails(
       { maxPerCall: usd("MAX_USD_PER_CALL", env.MAX_USD_PER_CALL, "0.25"), maxPerDay: usd("MAX_USD_PER_DAY", env.MAX_USD_PER_DAY, "5") },
-      env.INKVELLUM_LEDGER_PATH?.trim() || join(homedir(), ".inkvellum", "ledger.json"),
+      setting(env, "LEDGER_PATH") || defaultLedgerPath(),
     ),
   });
 }

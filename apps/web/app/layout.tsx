@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#f7f6fa" };
 
 const LINKS = [
-  ["GitHub", REPO_URL], ["npm (@inkvellum/mcp)", NPM_URL], ["Ink Explorer", INK_EXPLORER_URL],
+  ["GitHub", REPO_URL], ["npm (@vellum-ink/mcp)", NPM_URL], ["Ink Explorer", INK_EXPLORER_URL],
   ...(HAS_GATEWAY ? [["x402.json", `${GATEWAY_URL}/.well-known/x402.json`]] : []),
 ] as [string, string][];
 

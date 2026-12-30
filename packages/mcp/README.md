@@ -1,4 +1,4 @@
-# @inkvellum/mcp
+# @vellum-ink/mcp
 
 MCP server and TypeScript SDK for [inkVellum](https://github.com/czarcreatorverse-lab/inkvellum): AI inference on Ink, paid per call in USDC or USD₮0. No signup, and the agent's wallet needs no ETH unless it borrows.
 
@@ -7,7 +7,7 @@ MCP server and TypeScript SDK for [inkVellum](https://github.com/czarcreatorvers
   "mcpServers": {
     "inkvellum": {
       "command": "npx",
-      "args": ["-y", "@inkvellum/mcp"],
+      "args": ["-y", "@vellum-ink/mcp"],
       "env": {
         "INKVELLUM_GATEWAY_URL": "https://gateway-production-7535651b.up.railway.app",
         "AGENT_PRIVATE_KEY": "0x…",
@@ -49,12 +49,14 @@ What the agent owes on Tydro is tracked in its ledger file, because Tydro only k
 
 Other settings: `INKVELLUM_PAY_WITH` (`USDC` or `USDT0`), `INKVELLUM_RECEIPT_SIGNER` (pins the key receipts are checked against), `INKVELLUM_LEDGER_PATH`.
 
+Upgrading from 0.2.0 or earlier: the old `VELLUM_` names still work, and an existing `~/.vellum-ink/ledger.json` stays in use.
+
 ## SDK
 
 Set `INKVELLUM_GATEWAY_URL` and `AGENT_PRIVATE_KEY` as above.
 
 ```ts
-import { clientFromEnv } from "@inkvellum/mcp";
+import { clientFromEnv } from "@vellum-ink/mcp";
 
 const { response, receipt, receiptCheck } = await clientFromEnv().chat({
   model: "deepseek-v4.1-flash",

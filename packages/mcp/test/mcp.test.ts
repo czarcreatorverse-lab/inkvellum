@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setup } from "../../../apps/gateway/test/helpers";
 import { InkVellumClient, type ClientOptions } from "../src/client";
 import type { CreditLine } from "../src/credit";
-import { clientFromEnv } from "../src/env";
+import { clientFromEnv, defaultLedgerPath } from "../src/env";
 import { Guardrails } from "../src/guardrails";
 import { NotSentError } from "../src/onchain";
 import { createServer } from "../src/server";
@@ -318,4 +318,22 @@ it("serves its tools over MCP", async () => {
   expect(await text("borrow_for_inference", { amount_usd: "5", term_days: 7 })).toMatch(/TYDRO_DELEGATOR_ADDRESS/);
   expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ inkvellum_pool: expect.stringMatching(/Not live yet/), score: 1 });
   await client.close();
+});
+
+describe("settings from before the rename", () => {
+  it("still reads VELLUM_ names, and prefers the new ones", () => {
+    expect(() => clientFromEnv({ VELLUM_RECEIPT_SIGNER: "nonsense" })).toThrow(/RECEIPT_SIGNER must be an address/);
+    expect(() => clientFromEnv({ VELLUM_PAY_WITH: "DAI" })).toThrow(/PAY_WITH/);
+    expect(() => clientFromEnv({ VELLUM_PAY_WITH: "DAI", INKVELLUM_PAY_WITH: "" })).toThrow(/PAY_WITH/);
+    expect(() => clientFromEnv({ VELLUM_PAY_WITH: "DAI", INKVELLUM_PAY_WITH: "USDC" })).not.toThrow();
+  });
+  it("keeps an existing spending record", () => {
+    const home = mkdtempSync(join(tmpdir(), "inkvellum-"));
+    const [current, old] = [".inkvellum", ".vellum-ink"].map((dir) => join(home, dir, "ledger.json")) as [string, string];
+    expect(defaultLedgerPath(home)).toBe(current);
+    mkdirSync(join(home, ".vellum-ink")); writeFileSync(old, "{}");
+    expect(defaultLedgerPath(home)).toBe(old);
+    mkdirSync(join(home, ".inkvellum")); writeFileSync(current, "{}");
+    expect(defaultLedgerPath(home)).toBe(current);
+  });
 });
