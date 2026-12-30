@@ -2,7 +2,7 @@ import { zeroAddress, type Address, type Hex } from "viem";
 import { CREDIT_RULES, LINE_KINDS, type CreditScore, type CreditScoreComponent, type LineKind } from "./credit";
 
 /**
- * The Vellum Credit Score. A pure function of VellumCreditPool and delegated Tydro loan events plus two counts of
+ * The inkVellum Credit Score. A pure function of InkVellumCreditPool and delegated Tydro loan events plus two counts of
  * x402 settlements, so anyone holding the same onchain data gets the same number.
  * Amounts are decimal strings of USDC units, so that events survive JSON unchanged.
  */
@@ -30,7 +30,7 @@ export interface LineRecord { agent: Address; owner: Address; sponsor: Address |
 export interface TydroLoan { agent: Address; delegator: Address; principal: bigint; owed: bigint; start: number; closedAt: number | null; borrowTx: Hex; closeTx: Hex | null; qualified: boolean }
 
 export interface UsageCounts {
-  /** Vellum Ink calls this wallet paid for with x402 in the last 30 days. */
+  /** inkVellum calls this wallet paid for with x402 in the last 30 days. */
   paidCalls: number;
   /** Different wallets that paid this one through x402 in the last 30 days. */
   distinctPayers: number;

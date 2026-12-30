@@ -1,4 +1,4 @@
-import { erc20Abi, ink } from "@vellum-ink/config";
+import { erc20Abi, ink } from "@inkvellum/config";
 import { createPublicClient, fallback, http, type Address, type PublicClient } from "viem";
 import type { Env } from "./env";
 

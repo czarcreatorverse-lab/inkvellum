@@ -1,5 +1,5 @@
 "use client";
-import { callCostUsd, creditFee, CREDIT_TERMS, dailyCreditUsd, DEFAULT_SPREAD_BPS, type CatalogEntry } from "@vellum-ink/config";
+import { callCostUsd, creditFee, CREDIT_TERMS, dailyCreditUsd, DEFAULT_SPREAD_BPS, type CatalogEntry } from "@inkvellum/config";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { Market } from "@/lib/data";
@@ -91,7 +91,7 @@ function Credit() {
   const [term, setTerm] = useState(7);
   const fee = Number(creditFee(BigInt(amount) * 1_000_000n, term)) / 1e6;
   return (
-    <Panel title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata, once the Vellum pool is audited. Borrowing through Tydro delegation is live today at its variable rate."
+    <Panel title="Credit line fee" tag={CREDIT_POOL ? undefined : "Post-audit"} note="1% per 30 days, pro rata, once the inkVellum pool is audited. Borrowing through Tydro delegation is live today at its variable rate."
       side={<Big label={<>Fee, due with the loan in {term} days. You repay {money(amount + fee, 4)}. <Link href="/credit" className="link">Borrow on Tydro today</Link></>}>{money(fee, 4)}</Big>}>
       <div className="grid gap-5">
         <Pills legend="Borrow" name="deck-amount" options={AMOUNTS} value={amount} onChange={setAmount} />

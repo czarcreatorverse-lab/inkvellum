@@ -1,13 +1,13 @@
 /**
  * Borrows and repays through the real MCP client on a local copy of Ink, so no real money moves:
  *   anvil --fork-url https://rpc-qnd.inkonchain.com --port 8599 --block-time 1
- *   pnpm --filter @vellum-ink/mcp check:tydro
+ *   pnpm --filter @inkvellum/mcp check:tydro
  */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { erc20Abi, ink, TYDRO_POOL, TYDRO_VARIABLE_DEBT_USDC, USDC, variableDebtAbi } from "@vellum-ink/config";
+import { erc20Abi, ink, TYDRO_POOL, TYDRO_VARIABLE_DEBT_USDC, USDC, variableDebtAbi } from "@inkvellum/config";
 import { createTestClient, http, parseAbi, parseEther, publicActions, walletActions, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { clientFromEnv } from "../src/env";
@@ -36,7 +36,7 @@ const delegate = (usd: bigint) => mined(chain.writeContract({ account: sponsor, 
 const usdc = () => chain.readContract({ address: USDC.address, abi: erc20Abi, functionName: "balanceOf", args: [agent.address] });
 const client = clientFromEnv({
   AGENT_PRIVATE_KEY: key, TYDRO_DELEGATOR_ADDRESS: sponsor.address, INK_RPC_URL: rpc, MAX_BORROW_USD: "100000", MAX_USD_PER_DAY: "100000",
-  VELLUM_LEDGER_PATH: join(mkdtempSync(join(tmpdir(), "vellum-")), "ledger.json"),
+  INKVELLUM_LEDGER_PATH: join(mkdtempSync(join(tmpdir(), "inkvellum-")), "ledger.json"),
 });
 const raw = new OnchainTydroLine(sponsor.address, agent, [rpc]);
 const refusal = async (what: string, run: () => Promise<unknown>) => {

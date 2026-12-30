@@ -228,6 +228,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.3.0
         version: 0.3.16
+      '@inkvellum/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@types/better-sqlite3':
         specifier: ^7.6.13
         version: 7.6.13
@@ -237,9 +240,6 @@ importers:
       '@types/pg':
         specifier: ^8.15.0
         version: 8.23.1
-      '@vellum-ink/config':
-        specifier: workspace:*
-        version: link:../../packages/config
       tsup:
         specifier: ^8.5.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)
@@ -255,12 +255,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@inkvellum/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
-      '@vellum-ink/config':
-        specifier: workspace:*
-        version: link:../../packages/config
       next:
         specifier: ~15.5.31
         version: 15.5.31(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -336,12 +336,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@inkvellum/config':
+        specifier: workspace:*
+        version: link:../config
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
-      '@vellum-ink/config':
-        specifier: workspace:*
-        version: link:../config
       tsup:
         specifier: ^8.5.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)

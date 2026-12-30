@@ -1,7 +1,7 @@
 "use client";
 import {
   borrowable, healthAfter, MIN_HEALTH_FACTOR, readTydroPosition, TYDRO_POOL, TYDRO_VARIABLE_DEBT_USDC, tydroCreditAbi, USDC, VARIABLE_RATE, variableDebtAbi, type TydroPosition,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { formatUnits, getAddress, isAddress, isAddressEqual, parseUnits, type Address } from "viem";
@@ -64,9 +64,9 @@ export function TydroDesk({ apr }: { apr: number | null }) {
         <div className="frame pad">
           <h2 id="mcp-title" className="text-2xl">Let the agent borrow by itself</h2>
           <p className="mt-3 text-muted">Add this to the agent’s MCP settings. It can then borrow when you ask it to, and repay from its own wallet. The agent needs a little ETH on Ink for these transactions.</p>
-          <p className="mt-3 text-muted">Set <code className="font-mono text-sm text-ink">VELLUM_AUTO_BORROW</code> to <code className="font-mono text-sm text-ink">true</code> to let it borrow whenever its wallet cannot cover a call. It stops at your daily and total limits, and if your health factor would fall below {MIN_HEALTH_FACTOR}.</p>
+          <p className="mt-3 text-muted">Set <code className="font-mono text-sm text-ink">INKVELLUM_AUTO_BORROW</code> to <code className="font-mono text-sm text-ink">true</code> to let it borrow whenever its wallet cannot cover a call. It stops at your daily and total limits, and if your health factor would fall below {MIN_HEALTH_FACTOR}.</p>
         </div>
-        <Code label="MCP settings">{mcpConfig({}, { TYDRO_DELEGATOR_ADDRESS: sponsor ?? "0xYourSponsorWallet", CREDIT_RAIL: "tydro", MAX_BORROW_USD: "5", VELLUM_AUTO_BORROW: "false" })}</Code>
+        <Code label="MCP settings">{mcpConfig({}, { TYDRO_DELEGATOR_ADDRESS: sponsor ?? "0xYourSponsorWallet", CREDIT_RAIL: "tydro", MAX_BORROW_USD: "5", INKVELLUM_AUTO_BORROW: "false" })}</Code>
       </section>
     </>
   );

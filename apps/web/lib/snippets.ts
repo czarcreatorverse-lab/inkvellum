@@ -1,4 +1,4 @@
-import { INK_NETWORK } from "@vellum-ink/config";
+import { INK_NETWORK } from "@inkvellum/config";
 import { GATEWAY_URL } from "./site";
 
 export const OPENAI = `import OpenAI from "openai";
@@ -22,12 +22,12 @@ const answer = await openai.chat.completions.create({
   max_tokens: 300,
 });`;
 
-export const mcpConfig = (extra = {}, env = {}) => JSON.stringify({ mcpServers: { "vellum-ink": { ...extra, command: "npx", args: ["-y", "@vellum-ink/mcp"], env: { VELLUM_GATEWAY_URL: GATEWAY_URL, AGENT_PRIVATE_KEY: "0x...", MAX_USD_PER_CALL: "0.25", MAX_USD_PER_DAY: "5", ...env } } } }, null, 2);
+export const mcpConfig = (extra = {}, env = {}) => JSON.stringify({ mcpServers: { "inkvellum": { ...extra, command: "npx", args: ["-y", "@inkvellum/mcp"], env: { INKVELLUM_GATEWAY_URL: GATEWAY_URL, AGENT_PRIVATE_KEY: "0x...", MAX_USD_PER_CALL: "0.25", MAX_USD_PER_DAY: "5", ...env } } } }, null, 2);
 
-export const SDK = `import { clientFromEnv } from "@vellum-ink/mcp";
+export const SDK = `import { clientFromEnv } from "@inkvellum/mcp";
 
-const vellum = clientFromEnv(); // reads AGENT_PRIVATE_KEY and VELLUM_GATEWAY_URL=${GATEWAY_URL}
-const { response, receipt } = await vellum.chat({
+const inkVellum = clientFromEnv(); // reads AGENT_PRIVATE_KEY and INKVELLUM_GATEWAY_URL=${GATEWAY_URL}
+const { response, receipt } = await inkVellum.chat({
   model: "deepseek-v4.1-flash",
   messages: [{ role: "user", content: "Hello" }],
 });`;

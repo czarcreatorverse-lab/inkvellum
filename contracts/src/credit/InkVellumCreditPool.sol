@@ -9,26 +9,26 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-import {VellumTydroVault} from "../VellumTydroVault.sol";
+import {InkVellumTydroVault} from "../InkVellumTydroVault.sol";
 import {TydroEscrow} from "./TydroEscrow.sol";
 
 interface ISeatVault {
     function slash(address agent) external;
 }
 
-/// @title Vellum Credit Pool
+/// @title inkVellum Credit Pool
 /// @notice Lends USDC for AI inference. UNAUDITED.
 ///
 /// Every line is backed in full, before the first draw, by exactly one of:
 ///   Starter  the owner's 5 USDC bond, plus treasury reserve once raised to 25 USDC
 ///   Sponsor  one sponsor's locked pool shares
-///   Tydro    the owner's VellumTydroVault shares, at 50% loan-to-value
-///   Seat     treasury reserve, behind the owner's staked $VLM (see VellumSeatVault)
+///   Tydro    the owner's InkVellumTydroVault shares, at 50% loan-to-value
+///   Seat     treasury reserve, behind the owner's staked $VLM (see InkVellumSeatVault)
 /// A default is charged to that backing alone, so a lender's share price never falls.
 ///
 /// Lenders hold ERC-4626 shares. Bonds and the reserve sit in this contract but are not lender assets.
 /// Withdrawals are limited to USDC that is not lent out. There is no pause, upgrade or sweep.
-contract VellumCreditPool is ERC4626, EIP712, Ownable2Step, ReentrancyGuard {
+contract InkVellumCreditPool is ERC4626, EIP712, Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using Math for uint256;
 
@@ -99,7 +99,7 @@ contract VellumCreditPool is ERC4626, EIP712, Ownable2Step, ReentrancyGuard {
     bytes32 private constant VOUCH_TYPEHASH = keccak256("VouchConsent(address agent,uint256 limit,uint256 nonce)");
     bytes32 private constant OWNER_TYPEHASH = keccak256("OwnerConsent(address agent,address owner,uint256 nonce)");
 
-    VellumTydroVault public immutable tydroVault;
+    InkVellumTydroVault public immutable tydroVault;
     /// @notice Set once. Zero until $VLM seats exist.
     address public seatVault;
     /// @notice Receives drawn USDC; the gateway credits the agent from the event.
@@ -179,10 +179,10 @@ contract VellumCreditPool is ERC4626, EIP712, Ownable2Step, ReentrancyGuard {
     error NotEnoughLiquidity();
     error AlreadySet();
 
-    constructor(IERC20Metadata usdc, VellumTydroVault tydroVault_, address owner_, address settlement_, address treasury_)
-        ERC20("Vellum Credit Pool", "vcUSDC")
+    constructor(IERC20Metadata usdc, InkVellumTydroVault tydroVault_, address owner_, address settlement_, address treasury_)
+        ERC20("InkVellum Credit Pool", "vcUSDC")
         ERC4626(usdc)
-        EIP712("Vellum Credit Pool", "1")
+        EIP712("InkVellum Credit Pool", "1")
         Ownable(owner_)
     {
         if (tydroVault_.asset() != address(usdc)) revert WrongAsset();
@@ -338,7 +338,7 @@ contract VellumCreditPool is ERC4626, EIP712, Ownable2Step, ReentrancyGuard {
         _;
     }
 
-    /// @notice Opens a seat line, or raises one. Only VellumSeatVault, which holds the stake.
+    /// @notice Opens a seat line, or raises one. Only InkVellumSeatVault, which holds the stake.
     function setSeatLine(address agent, address owner_, uint256 limit) external onlySeatVault nonReentrant {
         Line storage line = _lines[agent];
         if (line.kind == Kind.Seat) {

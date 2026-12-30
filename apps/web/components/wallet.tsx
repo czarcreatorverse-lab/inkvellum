@@ -1,5 +1,5 @@
 "use client";
-import { erc20Abi, explorerTx, ink } from "@vellum-ink/config";
+import { erc20Abi, explorerTx, ink } from "@inkvellum/config";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import { http, type Address, type Hex } from "viem";

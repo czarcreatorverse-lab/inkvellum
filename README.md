@@ -1,4 +1,4 @@
-# Vellum Ink
+# inkVellum
 
 Pay-per-call AI inference on [Ink](https://inkonchain.com). An agent sends an OpenAI-style request, signs a USDC or USD₮0 payment, and gets the answer with a signed receipt. No account is needed, and paying per call takes no ETH. Prepaid credits and onchain credit lines are optional.
 
@@ -6,13 +6,13 @@ Pay-per-call AI inference on [Ink](https://inkonchain.com). An agent sends an Op
 | --- | --- |
 | `apps/gateway` | OpenAI-compatible x402 v2 router (Hono) |
 | `apps/web` | Site, yield calculator, receipt verifier, docs (Next.js 15) |
-| `packages/mcp` | `@vellum-ink/mcp`: MCP server and SDK with spend limits |
+| `packages/mcp` | `@inkvellum/mcp`: MCP server and SDK with spend limits |
 | `packages/config` | Ink constants, models, pricing, receipt format |
 | `contracts` | Tydro yield vault and credit pool (Foundry). **Unaudited, not deployed** |
 
 ## Run it (Windows PowerShell)
 
-Needs Node 22+, and [Foundry](https://getfoundry.sh) for the contracts. Keep the repo in a short path such as `C:\dev\vellum-ink`: Windows cannot launch the build tools from very long ones.
+Needs Node 22+, and [Foundry](https://getfoundry.sh) for the contracts. Keep the repo in a short path such as `C:\dev\inkvellum`: Windows cannot launch the build tools from very long ones.
 
 ```powershell
 npm install -g pnpm@12
@@ -32,7 +32,7 @@ pnpm test
 
 cd contracts
 forge test
-forge test --match-path test/VellumCreditPool.t.sol -vvv
+forge test --match-path test/InkVellumCreditPool.t.sol -vvv
 $env:INK_FORK_URL = "https://rpc-gel.inkonchain.com"; forge test --match-contract Fork
 ```
 
@@ -88,9 +88,9 @@ A sponsor with collateral on Tydro calls `approveDelegation` on its USDC debt to
 
 `GET /v1/credit/tydro?delegator=0x…&agent=0x…` returns the allowance, health factor, debt and rate. To try borrowing without real money, see `packages/mcp/scripts/check-tydro.ts`.
 
-### Vellum pool (after its audit)
+### inkVellum pool (after its audit)
 
-`VellumCreditPool` lends USDC that goes straight to `PAY_TO_ADDRESS`, and the gateway adds it to the agent's balance about a second later. The fee is 1% per 30 days, owed in full.
+`InkVellumCreditPool` lends USDC that goes straight to `PAY_TO_ADDRESS`, and the gateway adds it to the agent's balance about a second later. The fee is 1% per 30 days, owed in full.
 
 | Line | Limit | Backed by |
 | --- | --- | --- |

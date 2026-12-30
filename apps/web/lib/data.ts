@@ -1,7 +1,7 @@
 import "server-only";
 import {
   DEFAULT_MIN_CHARGE_USD, DEFAULT_SPREAD_BPS, HOLDER_SPREAD_BPS, ink, MODELS, PAYMENT_ASSETS, rayToApr, readBorrowApr, TYDRO_POOL, tydroPoolAbi, type CatalogEntry, type CatalogResponse,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import { createPublicClient, fallback, http, parseAbi } from "viem";
 import { GATEWAY_URL, HAS_GATEWAY } from "./site";
 
@@ -16,7 +16,7 @@ async function gateway<T>(path: string): Promise<T | null> {
 }
 
 const snapshot = (): CatalogEntry[] => MODELS.map((m) => ({
-  id: m.id, object: "model", owned_by: "vellum-ink", name: m.name, tier: m.tier, available: true, context_length: m.contextLength, max_output_tokens: m.maxOutputTokens,
+  id: m.id, object: "model", owned_by: "inkvellum", name: m.name, tier: m.tier, available: true, context_length: m.contextLength, max_output_tokens: m.maxOutputTokens,
   pricing: { unit: "usd_per_1m_tokens", wholesale: m.pricing, default_spread_bps: DEFAULT_SPREAD_BPS, holder_spread_bps: HOLDER_SPREAD_BPS },
 }));
 

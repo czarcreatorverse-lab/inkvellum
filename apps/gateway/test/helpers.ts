@@ -1,4 +1,4 @@
-import { ink, PAYMENT_ASSETS, TRANSFER_WITH_AUTHORIZATION_TYPES } from "@vellum-ink/config";
+import { ink, PAYMENT_ASSETS, TRANSFER_WITH_AUTHORIZATION_TYPES } from "@inkvellum/config";
 import type { PaymentRequired } from "@x402/core/types";
 import { encodeAbiParameters, encodeEventTopics, getAddress, parseAbi, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";

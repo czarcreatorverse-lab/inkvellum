@@ -6,7 +6,7 @@ export type LineKind = (typeof LINE_KINDS)[number];
 
 const DAY = 86_400;
 export const CREDIT_TERMS = [7, 14, 30] as const;
-/** Mirrors VellumCreditPool's constants. Times are in seconds, amounts in USDC units. */
+/** Mirrors InkVellumCreditPool's constants. Times are in seconds, amounts in USDC units. */
 export const CREDIT_RULES = {
   starterBond: 5_000_000n, starterLimit: 5_000_000n, raisedLimit: 25_000_000n, sponsorMin: 25_000_000n, lineMax: 500_000_000n, minDraw: 1_000_000n,
   grace: 3 * DAY, bondLock: 4 * DAY, qualifyingHold: 7 * DAY, qualifyingAge: 14 * DAY, qualifyingLoans: 3,
@@ -78,7 +78,7 @@ export const creditPoolEvents = parseAbi([
 
 /** What an agent's owner signs so that a sponsor may back it. Any sponsor can use it, once. */
 export const vouchConsent = (pool: Address, message: { agent: Address; limit: bigint; nonce: bigint }) => ({
-  domain: { name: "Vellum Credit Pool", version: "1", chainId: INK_CHAIN_ID, verifyingContract: pool },
+  domain: { name: "InkVellum Credit Pool", version: "1", chainId: INK_CHAIN_ID, verifyingContract: pool },
   types: { VouchConsent: [{ name: "agent", type: "address" }, { name: "limit", type: "uint256" }, { name: "nonce", type: "uint256" }] },
   primaryType: "VouchConsent",
   message,
@@ -86,7 +86,7 @@ export const vouchConsent = (pool: Address, message: { agent: Address; limit: bi
 
 /** What a wallet signs (EIP-191) to spend its prepaid balance on exactly this request body, once. */
 export const creditMessage = (rawBody: string, issuedAt: number, nonce: string) =>
-  `Vellum Ink credit spend v1\nbody-sha256: ${sha256(stringToBytes(rawBody)).slice(2)}\nissued-at: ${issuedAt}\nnonce: ${nonce}`;
+  `inkVellum credit spend v1\nbody-sha256: ${sha256(stringToBytes(rawBody)).slice(2)}\nissued-at: ${issuedAt}\nnonce: ${nonce}`;
 
 export interface CreditScoreComponent { key: string; label: string; points: number; max: number; reason: string }
 export interface CreditScore { total: number; max: 1000; components: CreditScoreComponent[] }

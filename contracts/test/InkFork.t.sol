@@ -5,8 +5,8 @@ import {Test} from "forge-std/Test.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IAavePool} from "../src/IAavePool.sol";
-import {VellumTydroVault} from "../src/VellumTydroVault.sol";
-import {VellumCreditPool} from "../src/credit/VellumCreditPool.sol";
+import {InkVellumTydroVault} from "../src/InkVellumTydroVault.sol";
+import {InkVellumCreditPool} from "../src/credit/InkVellumCreditPool.sol";
 
 interface IAaveAdmin {
     struct ReserveConfigurationMap {
@@ -39,10 +39,10 @@ contract InkForkTest is Test {
         address asset = 0x2D270e6886d130D724215A266106e6832161EAEd;
         _liftSupplyCap(asset);
         IERC20 usdc = IERC20(asset);
-        VellumTydroVault vault =
-            new VellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
-        VellumCreditPool credit =
-            new VellumCreditPool(IERC20Metadata(asset), vault, address(this), address(0xC4ED17), address(0xFEE));
+        InkVellumTydroVault vault =
+            new InkVellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
+        InkVellumCreditPool credit =
+            new InkVellumCreditPool(IERC20Metadata(asset), vault, address(this), address(0xC4ED17), address(0xFEE));
         deal(asset, address(this), 3_000e6);
         usdc.forceApprove(address(vault), type(uint256).max);
         usdc.forceApprove(address(credit), type(uint256).max);
@@ -84,8 +84,8 @@ contract InkForkTest is Test {
         _fork();
         _liftSupplyCap(asset);
 
-        VellumTydroVault vault =
-            new VellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
+        InkVellumTydroVault vault =
+            new InkVellumTydroVault(IERC20Metadata(asset), POOL, address(this), address(0xC4ED17), address(0xFEE));
         deal(asset, address(this), 1_010e6);
         IERC20(asset).forceApprove(address(vault), type(uint256).max);
         vault.seedBuffer(10_000);

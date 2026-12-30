@@ -1,5 +1,5 @@
 "use client";
-import { type CatalogEntry, type Tier } from "@vellum-ink/config";
+import { type CatalogEntry, type Tier } from "@inkvellum/config";
 import { useState } from "react";
 import { rate, VLM_TOKEN } from "@/lib/site";
 import { useCopy } from "./code";

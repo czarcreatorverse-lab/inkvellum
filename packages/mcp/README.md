@@ -1,15 +1,15 @@
-# @vellum-ink/mcp
+# @inkvellum/mcp
 
-MCP server and TypeScript SDK for [Vellum Ink](https://github.com/czarcreatorverse-lab/vellum-ink): AI inference on Ink, paid per call in USDC or USD₮0. No signup, and the agent's wallet needs no ETH unless it borrows.
+MCP server and TypeScript SDK for [inkVellum](https://github.com/czarcreatorverse-lab/inkvellum): AI inference on Ink, paid per call in USDC or USD₮0. No signup, and the agent's wallet needs no ETH unless it borrows.
 
 ```json
 {
   "mcpServers": {
-    "vellum-ink": {
+    "inkvellum": {
       "command": "npx",
-      "args": ["-y", "@vellum-ink/mcp"],
+      "args": ["-y", "@inkvellum/mcp"],
       "env": {
-        "VELLUM_GATEWAY_URL": "https://gateway-production-7535651b.up.railway.app",
+        "INKVELLUM_GATEWAY_URL": "https://gateway-production-7535651b.up.railway.app",
         "AGENT_PRIVATE_KEY": "0x…",
         "MAX_USD_PER_CALL": "0.25",
         "MAX_USD_PER_DAY": "5"
@@ -28,7 +28,7 @@ Use a wallet made for this agent, holding only what it may spend.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `MAX_USD_PER_CALL` | `0.25` | Refuses to sign a quote above this |
-| `MAX_USD_PER_DAY` | `5` | Rolling 24 hours, kept in `~/.vellum-ink/ledger.json` |
+| `MAX_USD_PER_DAY` | `5` | Rolling 24 hours, kept in `~/.inkvellum/ledger.json` |
 | Loop-breaker | always on | Refuses the 9th identical model and prompt within 10 minutes |
 
 A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet and balance spent. New borrowing must also fit beside whatever was already borrowed or spent that day.
@@ -41,20 +41,20 @@ A call paid from the wallet costs its quote, which is priced from `max_tokens`, 
 - The sponsor's allowance is used up as the agent borrows. Repaying lowers the debt but does not refill it.
 - Borrowing is refused if it would take the sponsor's health factor below 1.5. This check is in this package, not in Tydro: anyone holding the agent's key can still borrow up to the allowance.
 
-**On the Vellum pool, after its audit.** Set `VELLUM_CREDIT_POOL_ADDRESS`. `CREDIT_RAIL` picks `tydro`, `vellum-pool`, or `auto`, which tries Tydro first.
+**On the inkVellum pool, after its audit.** Set `INKVELLUM_CREDIT_POOL_ADDRESS`. `CREDIT_RAIL` picks `tydro`, `inkvellum-pool`, or `auto`, which tries Tydro first.
 
-With `VELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call borrows `AUTO_BORROW_CHUNK_USD` (default 5), or more if one call needs it, and carries on. It will not if the allowance or line is short, if its unpaid debt would pass `MAX_BORROW_USD` (default 5), if borrowing and spending together reach the daily limit, or once the loop-breaker has tripped. This is real debt and is never repaid automatically. A Vellum pool loan more than 3 days late forfeits its backing.
+With `INKVELLUM_AUTO_BORROW=true`, an agent whose wallet cannot cover a call borrows `AUTO_BORROW_CHUNK_USD` (default 5), or more if one call needs it, and carries on. It will not if the allowance or line is short, if its unpaid debt would pass `MAX_BORROW_USD` (default 5), if borrowing and spending together reach the daily limit, or once the loop-breaker has tripped. This is real debt and is never repaid automatically. An inkVellum pool loan more than 3 days late forfeits its backing.
 
 What the agent owes on Tydro is tracked in its ledger file, because Tydro only knows the sponsor's total. Deleting that file resets the count.
 
-Other settings: `VELLUM_PAY_WITH` (`USDC` or `USDT0`), `VELLUM_RECEIPT_SIGNER` (pins the key receipts are checked against), `VELLUM_LEDGER_PATH`.
+Other settings: `INKVELLUM_PAY_WITH` (`USDC` or `USDT0`), `INKVELLUM_RECEIPT_SIGNER` (pins the key receipts are checked against), `INKVELLUM_LEDGER_PATH`.
 
 ## SDK
 
-Set `VELLUM_GATEWAY_URL` and `AGENT_PRIVATE_KEY` as above.
+Set `INKVELLUM_GATEWAY_URL` and `AGENT_PRIVATE_KEY` as above.
 
 ```ts
-import { clientFromEnv } from "@vellum-ink/mcp";
+import { clientFromEnv } from "@inkvellum/mcp";
 
 const { response, receipt, receiptCheck } = await clientFromEnv().chat({
   model: "deepseek-v4.1-flash",

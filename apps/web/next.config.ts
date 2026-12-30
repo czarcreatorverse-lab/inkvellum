@@ -7,7 +7,7 @@ const rootEnv = resolve(process.cwd(), "../../.env");
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const config: NextConfig = {
-  transpilePackages: ["@vellum-ink/config"],
+  transpilePackages: ["@inkvellum/config"],
   outputFileTracingRoot: resolve(process.cwd(), "../.."),
   poweredByHeader: false,
   images: { unoptimized: true },

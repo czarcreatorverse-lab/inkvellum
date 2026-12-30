@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { money, VLM_TOKEN } from "@/lib/site";
-import { VellumMark } from "./VellumMark";
+import { InkVellumMark } from "./InkVellumMark";
 
 export interface DeckFigures { spreadBps: number; minCharge: number; /** Null when Ink cannot be read. */ supplyApr: number | null; borrowApr: number | null }
 /** Shown, and marked as an example, when Tydro's live rate is unavailable. */
@@ -24,7 +24,7 @@ interface Card { title: string; line: string; href: string; skin: string; top: R
 const cards = ({ spreadBps, minCharge, supplyApr, borrowApr }: DeckFigures): Card[] => [
   {
     title: "$VLM 0% Spread", line: VLM_TOKEN ? "At-cost frontier models" : "At cost, once $VLM is live", href: "/#pricing", skin: "border-black/10 bg-[#EFEAFF] text-ink",
-    top: <><Tag>01 · Seat</Tag><VellumMark size={20} variant="light-bg" /></>,
+    top: <><Tag>01 · Seat</Tag><InkVellumMark size={20} variant="light-bg" /></>,
     middle: <><Metric label="router markup">0.00%</Metric><p className="mt-4 inline-block rounded-full border border-black/15 bg-white/60 px-2.5 py-1 font-mono text-[0.6875rem] whitespace-nowrap">{spreadBps / 100}% std → 0% $VLM</p></>,
   },
   {
@@ -91,7 +91,7 @@ export function DeckCards(figures: DeckFigures) {
   };
   return (
     <>
-      <ul ref={rail} className="deck" aria-label="What Vellum Ink offers" onScroll={scrolled}>
+      <ul ref={rail} className="deck" aria-label="What inkVellum offers" onScroll={scrolled}>
         {list.map(({ title, line, href, skin, top, middle }, i) => (
           <li key={title} className="deck-slot" style={{ "--slot": i - CENTER, "--away": Math.abs(i - CENTER) } as CSSProperties}>
             <Link href={href} className={`deck-card ${skin}`}>

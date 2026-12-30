@@ -43,10 +43,14 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** The EIP-191 message that is signed: a domain line, then every field except `signature`. */
-export function receiptMessage(receipt: ReceiptBody | InferenceReceipt): string {
+export const RECEIPT_HEADING = "inkVellum receipt v1";
+/** Receipts issued before the project was renamed were signed under this line. It must never change, or they stop verifying. */
+export const LEGACY_RECEIPT_HEADING = "Vellum Ink receipt v1";
+
+/** The EIP-191 message that is signed: a heading, then every field except `signature`. */
+export function receiptMessage(receipt: ReceiptBody | InferenceReceipt, heading = RECEIPT_HEADING): string {
   const { signature: _omit, ...body } = receipt as InferenceReceipt;
-  return `Vellum Ink receipt v1\n${canonicalJson(body)}`;
+  return `${heading}\n${canonicalJson(body)}`;
 }
 
 export type ReceiptCheck = { valid: true; signer: Address } | { valid: false; reason: string };
@@ -57,9 +61,11 @@ export type ReceiptCheck = { valid: true; signer: Address } | { valid: false; re
  */
 export async function verifyReceipt(receipt: InferenceReceipt, trustedSigner: Address): Promise<ReceiptCheck> {
   try {
-    const signer = await recoverMessageAddress({ message: receiptMessage(receipt), signature: receipt.signature });
-    if (!isAddressEqual(signer, trustedSigner)) return { valid: false, reason: "Not signed by Vellum Ink, or altered after signing" };
-    return { valid: true, signer };
+    for (const heading of [RECEIPT_HEADING, LEGACY_RECEIPT_HEADING]) {
+      const signer = await recoverMessageAddress({ message: receiptMessage(receipt, heading), signature: receipt.signature });
+      if (isAddressEqual(signer, trustedSigner)) return { valid: true, signer };
+    }
+    return { valid: false, reason: "Not signed by inkVellum, or altered after signing" };
   } catch {
     return { valid: false, reason: "Malformed receipt or signature" };
   }

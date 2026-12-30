@@ -1,13 +1,13 @@
-import { explorerAddress, INK_CHAIN_ID, INK_EXPLORER_URL, INK_NETWORK, INK_RPC_URLS, INKGENTIC_DIRECTORY, PAYMENT_ASSETS, TYDRO_POOL } from "@vellum-ink/config";
+import { explorerAddress, INK_CHAIN_ID, INK_EXPLORER_URL, INK_NETWORK, INK_RPC_URLS, INKGENTIC_DIRECTORY, PAYMENT_ASSETS, TYDRO_POOL, LEGACY_RECEIPT_HEADING, RECEIPT_HEADING } from "@inkvellum/config";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { PageHead } from "@/components/art";
 import { Code, CopyButton } from "@/components/code";
-import { VellumMark } from "@/components/VellumMark";
+import { InkVellumMark } from "@/components/InkVellumMark";
 import { GATEWAY_URL } from "@/lib/site";
 import { mcpConfig, OPENAI, SDK } from "@/lib/snippets";
 
-export const metadata: Metadata = { title: "Integrate", description: "Chain parameters, x402 headers, SDK and MCP configuration for Vellum Ink." };
+export const metadata: Metadata = { title: "Integrate", description: "Chain parameters, x402 headers, SDK and MCP configuration for inkVellum." };
 
 const CHAIN = JSON.stringify({ chainId: INK_CHAIN_ID, caip2: INK_NETWORK, name: "Ink", nativeCurrency: "ETH", rpcUrls: INK_RPC_URLS, explorer: INK_EXPLORER_URL }, null, 2);
 
@@ -100,9 +100,10 @@ export default function Integrations() {
           </Section>
 
           <Section id="receipts">
-            <p className="flex items-center gap-2 text-sm font-semibold"><VellumMark size={18} />Issued by Vellum Ink</p>
+            <p className="flex items-center gap-2 text-sm font-semibold"><InkVellumMark size={18} />Issued by inkVellum</p>
             <p>
-              A receipt is signed with secp256k1 as an EIP-191 message: the line <code className="font-mono text-sm">Vellum Ink receipt v1</code>, a newline, then the receipt without its signature as JSON with sorted keys and no spaces.
+              A receipt is signed with secp256k1 as an EIP-191 message: the line <code className="font-mono text-sm">{RECEIPT_HEADING}</code>, a newline, then the receipt without its signature as JSON with sorted keys and no spaces.
+              Receipts from before the project was renamed start with <code className="font-mono text-sm">{LEGACY_RECEIPT_HEADING}</code> instead.
               Recover the address and compare it with <code className="font-mono text-sm">receiptSigner</code> from the discovery document.
             </p>
             <p><code className="font-mono text-sm">metered_usdc</code> is the cost of the tokens used. <code className="font-mono text-sm">charged_usdc</code> is the signed quote that settled, and can be higher because exact payments are fixed before the call runs.</p>

@@ -98,11 +98,11 @@ export const describeDelegation = (p: TydroPosition): TydroDelegation => ({
 
 export interface DelegatedLoan { delegator: Address; principal_usd: string; borrowed_at: string; repaid_at: string | null; qualified: boolean; borrow_tx: Hex; repay_tx: Hex | null }
 
-/** Sent while no VellumCreditPool is deployed. `usdcBorrowApr` is null if Ink could not be read. */
-interface TydroMode { mode: "tydro-delegation"; pool: Address; usdcBorrowApr: number | null; vellumPoolLive: false; tydro?: TydroDelegation }
+/** Sent while no InkVellumCreditPool is deployed. `usdcBorrowApr` is null if Ink could not be read. */
+interface TydroMode { mode: "tydro-delegation"; pool: Address; usdcBorrowApr: number | null; inkVellumPoolLive: false; tydro?: TydroDelegation }
 export interface TydroAgentCredit extends TydroMode { agent: Address; inference_balance_usd: string; score: CreditScore; tydro_loans: DelegatedLoan[] }
 
 /** GET /v1/credit/agent/:address */
-export type AgentCreditReply = (AgentCredit & { mode: "vellum-pool"; vellumPoolLive: true; usdcBorrowApr: number | null; tydro_loans: DelegatedLoan[]; tydro?: TydroDelegation }) | TydroAgentCredit;
+export type AgentCreditReply = (AgentCredit & { mode: "inkvellum-pool"; inkVellumPoolLive: true; usdcBorrowApr: number | null; tydro_loans: DelegatedLoan[]; tydro?: TydroDelegation }) | TydroAgentCredit;
 /** GET /v1/credit/pool */
-export type PoolCreditReply = (PoolCredit & { mode: "vellum-pool"; vellumPoolLive: true; usdcBorrowApr: number | null; tydro?: TydroDelegation }) | TydroMode;
+export type PoolCreditReply = (PoolCredit & { mode: "inkvellum-pool"; inkVellumPoolLive: true; usdcBorrowApr: number | null; tydro?: TydroDelegation }) | TydroMode;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   BRAND, chargeAtomic, estimateTokens, formatAtomic, formatPicoUsd, HOLDER_SPREAD_BPS, INK_CHAIN_ID, INK_NETWORK, PAYMENT_ASSETS, receiptMessage, USDC,
   verifyReceipt, wholesalePico, type InferenceReceipt, type ModelPricing, type ModelSpec, type ReceiptBody,
-} from "@vellum-ink/config";
+} from "@inkvellum/config";
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from "@x402/core/http";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -123,12 +123,12 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       const body = buildPaymentRequired({
         url: `${env.GATEWAY_PUBLIC_URL}/v1/chat/completions`, amount, payTo, error,
         extensions: {
-          vellum: {
+          inkvellum: {
             model: model.id, maxAmountUsd: formatAtomic(amount), maxFromBalanceUsd: formatAtomic(priceFor(model.pricing, spreadBps)), spreadBps, boundTokens: bound,
             ...(prepaid > 0n ? { prepaidBalanceUsd: formatAtomic(prepaid) } : {}),
             quoteExpiresAt: new Date(Date.now() + QUOTE_TTL_MS).toISOString(), facilitators: env.INK_FACILITATOR_URL ?? [], receiptSigner: signer.address, ...extra,
           },
-          ...(credit ? { vellum_credit: credit } : {}),
+          ...(credit ? { inkvellum_credit: credit } : {}),
         },
       });
       return c.json(body, 402, { "PAYMENT-REQUIRED": encodePaymentRequiredHeader(body), "Cache-Control": "no-store" });

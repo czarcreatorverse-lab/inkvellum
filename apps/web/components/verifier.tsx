@@ -1,11 +1,11 @@
 "use client";
-import { explorerAddress, explorerTx, ink, verifyReceipt, type InferenceReceipt, type ReceiptCheck } from "@vellum-ink/config";
+import { explorerAddress, explorerTx, ink, verifyReceipt, type InferenceReceipt, type ReceiptCheck } from "@inkvellum/config";
 import { useRef, useState, type ReactNode } from "react";
 import { createPublicClient, fallback, http, isAddress, isAddressEqual, isHash, parseAbi, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, type Address } from "viem";
 import { SAMPLE_RECEIPT } from "@/lib/sample";
 import { askGateway, RECEIPT_SIGNER } from "@/lib/site";
 import { Params } from "./params";
-import { VellumMark } from "./VellumMark";
+import { InkVellumMark } from "./InkVellumMark";
 
 async function load<T>(path: string): Promise<T> {
   const res = await askGateway(path);
@@ -24,7 +24,7 @@ async function check(input: string, trusted?: Address): Promise<{ receipt: Infer
   } else {
     receipt = (await load<{ receipt: InferenceReceipt }>(`/v1/receipts/${encodeURIComponent(text)}`)).receipt;
   }
-  if (!receipt.tokens || !receipt.pricing || !receipt.signature) throw new Error("That JSON is not a Vellum Ink receipt.");
+  if (!receipt.tokens || !receipt.pricing || !receipt.signature) throw new Error("That JSON is not an inkVellum receipt.");
   const signer = trusted ?? RECEIPT_SIGNER ?? (await load<{ receiptSigner: string }>("/.well-known/x402.json")).receiptSigner;
   if (!isAddress(signer)) throw new Error("The gateway publishes no receipt signer.");
   const result = await verifyReceipt(receipt, signer);
@@ -100,7 +100,7 @@ export function Verifier() {
 }
 
 const CHECKS = [
-  ["Signer Pinning", "The signature must come from Vellum Ink’s published key, not just any key."],
+  ["Signer Pinning", "The signature must come from inkVellum’s published key, not just any key."],
   ["Canonical Signature", "The receipt is rebuilt byte for byte, so one changed digit breaks it."],
   ["Exact Token Accounting", "Prompt and completion tokens must add up to the signed total."],
   ["Ink #57073 Settlement Tx", "The transaction must exist on Ink and move the exact amount from the payer."],
@@ -123,10 +123,10 @@ function Blueprint() {
 }
 
 const PAYMENT_NOTE: Record<Payment, string> = {
-  confirmed: "Vellum Ink signed exactly these values, and the payment is on Ink.",
-  missing: "Vellum Ink signed these values, but the payment it names was not found on Ink.",
-  prepaid: "Vellum Ink signed exactly these values. The call was paid from a prepaid balance, so it has no transaction of its own.",
-  unreachable: "Vellum Ink signed exactly these values. Ink could not be reached to look up the payment.",
+  confirmed: "inkVellum signed exactly these values, and the payment is on Ink.",
+  missing: "inkVellum signed these values, but the payment it names was not found on Ink.",
+  prepaid: "inkVellum signed exactly these values. The call was paid from a prepaid balance, so it has no transaction of its own.",
+  unreachable: "inkVellum signed exactly these values. Ink could not be reached to look up the payment.",
 };
 
 function Result({ receipt: r, result, payment }: Done) {
@@ -146,7 +146,7 @@ function Result({ receipt: r, result, payment }: Done) {
   return (
     <section className="frame pad" aria-label="Result">
       {/* Only a genuine signature earns the logo. */}
-      {result.valid && <p className="mb-4 flex items-center gap-2 text-sm font-semibold"><VellumMark size={18} />Issued by Vellum Ink</p>}
+      {result.valid && <p className="mb-4 flex items-center gap-2 text-sm font-semibold"><InkVellumMark size={18} />Issued by inkVellum</p>}
       {payment === "confirmed" && <p className="inline-flex items-center gap-2 rounded-full bg-violet px-5 py-2.5 font-bold text-white"><span aria-hidden="true">✓</span>VERIFIED ON INK</p>}
       <h2 className={payment === "confirmed" ? "mt-4" : ""}>{result.valid ? "Signature is genuine" : "Do not trust this receipt"}</h2>
       <p className="mt-2 text-muted">{!result.valid ? `${result.reason}.` : payment ? PAYMENT_NOTE[payment] : "Looking up the payment on Ink…"}</p>

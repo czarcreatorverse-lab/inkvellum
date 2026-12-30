@@ -1,4 +1,4 @@
-import type { InferenceReceipt } from "@vellum-ink/config";
+import type { InferenceReceipt } from "@inkvellum/config";
 
 /** A genuine receipt, from the live gateway's first paid call on 28 December 2026. */
 export const SAMPLE_RECEIPT: InferenceReceipt = {

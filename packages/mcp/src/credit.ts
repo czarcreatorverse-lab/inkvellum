@@ -1,4 +1,4 @@
-import { creditPoolAbi, creditPoolEvents, formatAtomic } from "@vellum-ink/config";
+import { creditPoolAbi, creditPoolEvents, formatAtomic } from "@inkvellum/config";
 import { isAddressEqual, parseEventLogs, type Address, type Hex, type PrivateKeyAccount } from "viem";
 import { AgentWallet } from "./onchain";
 

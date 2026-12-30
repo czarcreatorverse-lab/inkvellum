@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { canonicalJson, formatAtomic } from "@vellum-ink/config";
+import { canonicalJson, formatAtomic } from "@inkvellum/config";
 import { z } from "zod";
 
 const DAY_MS = 86_400_000;

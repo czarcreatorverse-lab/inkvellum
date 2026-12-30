@@ -4,13 +4,13 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {VellumTydroVault} from "../src/VellumTydroVault.sol";
+import {InkVellumTydroVault} from "../src/InkVellumTydroVault.sol";
 import {TydroEscrow} from "../src/credit/TydroEscrow.sol";
-import {VellumCreditPool as Pool} from "../src/credit/VellumCreditPool.sol";
-import {VellumSeatVault} from "../src/credit/VellumSeatVault.sol";
+import {InkVellumCreditPool as Pool} from "../src/credit/InkVellumCreditPool.sol";
+import {InkVellumSeatVault} from "../src/credit/InkVellumSeatVault.sol";
 import {MockPool, MockUSD} from "./MockAave.sol";
 
-contract MockVLM is ERC20("Vellum", "VLM") {
+contract MockVLM is ERC20("inkVellum", "VLM") {
     function mint(address to, uint256 amount) external {
         _mint(to, amount);
     }
@@ -39,10 +39,10 @@ contract HookUSD is MockUSD {
 abstract contract CreditBase is Test {
     MockUSD usd;
     MockPool aave;
-    VellumTydroVault vault;
+    InkVellumTydroVault vault;
     Pool pool;
     MockVLM vlm;
-    VellumSeatVault seat;
+    InkVellumSeatVault seat;
 
     address admin = makeAddr("admin");
     address settlement = makeAddr("settlement");
@@ -63,10 +63,10 @@ abstract contract CreditBase is Test {
         vm.warp(1_800_000_000);
         usd = usd_;
         aave = new MockPool(usd);
-        vault = new VellumTydroVault(usd, aave, admin, settlement, treasury);
+        vault = new InkVellumTydroVault(usd, aave, admin, settlement, treasury);
         pool = new Pool(usd, vault, admin, settlement, treasury);
         vlm = new MockVLM();
-        seat = new VellumSeatVault(vlm, pool, admin, treasury, T1, T2);
+        seat = new InkVellumSeatVault(vlm, pool, admin, treasury, T1, T2);
         vm.prank(admin);
         pool.setSeatVault(address(seat));
 
@@ -576,7 +576,7 @@ contract CreditPoolTest is CreditBase {
         vlm.mint(owner, T2);
         vm.startPrank(owner);
         vlm.approve(address(seat), T2);
-        vm.expectRevert(VellumSeatVault.NotQualified.selector);
+        vm.expectRevert(InkVellumSeatVault.NotQualified.selector);
         seat.stake(agent);
         vm.stopPrank();
         _starter();
@@ -585,7 +585,7 @@ contract CreditPoolTest is CreditBase {
         pool.closeLine(agent);
         seat.stake(agent);
         assertEq(pool.availableCredit(agent), 50e6);
-        vm.expectRevert(VellumSeatVault.NotQualified.selector);
+        vm.expectRevert(InkVellumSeatVault.NotQualified.selector);
         seat.upgrade(agent);
         vm.stopPrank();
         _qualify(3, 25e6);
@@ -618,7 +618,7 @@ contract CreditPoolTest is CreditBase {
         vm.startPrank(owner);
         seat.unstake(agent);
         assertEq(vlm.balanceOf(owner), T2 - T1); // nothing left to take back
-        vm.expectRevert(VellumSeatVault.NotQualified.selector);
+        vm.expectRevert(InkVellumSeatVault.NotQualified.selector);
         seat.stake(agent);
     }
 
@@ -627,9 +627,9 @@ contract CreditPoolTest is CreditBase {
         pool.setSeatLine(agent, owner, 50e6);
         vm.expectRevert(Pool.NotAuthorized.selector);
         pool.closeSeatLine(agent);
-        vm.expectRevert(VellumSeatVault.NotAuthorized.selector);
+        vm.expectRevert(InkVellumSeatVault.NotAuthorized.selector);
         seat.slash(agent);
-        vm.expectRevert(VellumSeatVault.NotAuthorized.selector);
+        vm.expectRevert(InkVellumSeatVault.NotAuthorized.selector);
         seat.unstake(agent);
     }
 

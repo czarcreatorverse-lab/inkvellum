@@ -1,5 +1,5 @@
 "use client";
-import { erc20Abi, explorerAddress, explorerTx, ink, PAYMENT_ASSETS, vellumVaultAbi } from "@vellum-ink/config";
+import { erc20Abi, explorerAddress, explorerTx, ink, PAYMENT_ASSETS, inkVellumVaultAbi } from "@inkvellum/config";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatUnits, parseUnits, type Hex } from "viem";
@@ -39,7 +39,7 @@ function Panel({ symbol, amount }: { symbol: string; amount: string }) {
         await client.waitForTransactionReceipt({ hash });
       }
       setStatus({ text: "Confirm the deposit in your wallet" });
-      const tx = await write.mutateAsync({ address: vault, abi: vellumVaultAbi, functionName: "deposit", args: [units, address], chainId: ink.id });
+      const tx = await write.mutateAsync({ address: vault, abi: inkVellumVaultAbi, functionName: "deposit", args: [units, address], chainId: ink.id });
       const receipt = await client.waitForTransactionReceipt({ hash: tx });
       setStatus({ text: receipt.status === "success" ? "Deposited" : "The deposit was reverted", tx });
       await queries.invalidateQueries();

@@ -1,4 +1,4 @@
-import { erc20Abi, formatAtomic, ink, USDC } from "@vellum-ink/config";
+import { erc20Abi, formatAtomic, ink, USDC } from "@inkvellum/config";
 import {
   BaseError, ContractFunctionRevertedError, createPublicClient, createWalletClient, fallback, http, InsufficientFundsError,
   type Account, type Address, type Hex, type PrivateKeyAccount, type PublicClient, type Transport, type WalletClient,

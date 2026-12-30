@@ -1,5 +1,5 @@
 "use client";
-import { explorerAddress, explorerTx, type AgentCreditReply, type CreditLoan } from "@vellum-ink/config";
+import { explorerAddress, explorerTx, type AgentCreditReply, type CreditLoan } from "@inkvellum/config";
 import { useState } from "react";
 import { isAddress } from "viem";
 import { day, getAgentCredit } from "@/lib/credit";
@@ -19,7 +19,7 @@ export function CreditRecord() {
     <section id="record" aria-labelledby="record-title" className="mt-20">
       <Params onRead={(params) => { const agent = params.get("agent"); if (agent) { setInput(agent); void run(agent); } }} />
       <h2 id="record-title">Public credit score</h2>
-      <p className="mt-3 max-w-[58ch] text-muted">Scores are worked out from events on Ink, so anyone can check one. Loans on Tydro and on the Vellum pool both count.</p>
+      <p className="mt-3 max-w-[58ch] text-muted">Scores are worked out from events on Ink, so anyone can check one. Loans on Tydro and on the inkVellum pool both count.</p>
       <form className="mt-6 flex max-w-2xl flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void run(input); }}>
         <div className="min-w-0 grow basis-72"><label htmlFor="lookup" className="text-sm font-medium">Agent address</label><input id="lookup" className="field mt-2" spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)} /></div>
         <button className="button" disabled={state.loading}>{state.loading ? "Looking…" : "Look up"}</button>
@@ -41,7 +41,7 @@ function streak(history: CreditLoan[]): number {
 }
 
 function Record({ credit }: { credit: AgentCreditReply }) {
-  const history = credit.mode === "vellum-pool" ? credit.history : [];
+  const history = credit.mode === "inkvellum-pool" ? credit.history : [];
   const run = streak(history);
   return (
     <div className="frame pad">
@@ -131,7 +131,7 @@ function Preview() {
 function ScoreBar({ components, total }: { components: readonly Part[]; total: number | null }) {
   return (
     <div>
-      <p className="text-sm font-semibold">Vellum Credit Score</p>
+      <p className="text-sm font-semibold">inkVellum Credit Score</p>
       <p className="mt-1 font-mono text-5xl tracking-tight tabular-nums">{total === null ? <span className="text-muted">0–1000</span> : <><span className="text-violet">{total}</span> <span className="text-2xl text-muted">of 1,000</span></>}</p>
       <div className="mt-5 flex gap-1" role="img" aria-label={components.map((c) => (total === null ? `${c.label}: up to ${c.max}` : `${c.label}: ${c.points} of ${c.max}`)).join(". ")}>
         {components.map((c) => (

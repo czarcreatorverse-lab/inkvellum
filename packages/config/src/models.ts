@@ -74,7 +74,7 @@ export const MODELS: readonly ModelSpec[] = [
 export interface CatalogEntry {
   id: string;
   object: "model";
-  owned_by: "vellum-ink";
+  owned_by: "inkvellum";
   name: string;
   tier: Tier;
   available: boolean;

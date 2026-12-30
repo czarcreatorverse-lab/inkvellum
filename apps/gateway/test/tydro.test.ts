@@ -1,4 +1,4 @@
-import { TYDRO_POOL, TYDRO_VARIABLE_DEBT_USDC, USDC, type AgentCreditReply, type PoolCreditReply, type TydroDelegation } from "@vellum-ink/config";
+import { TYDRO_POOL, TYDRO_VARIABLE_DEBT_USDC, USDC, type AgentCreditReply, type PoolCreditReply, type TydroDelegation } from "@inkvellum/config";
 import { BaseError, getAddress, maxUint256, type Hex } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Indexer } from "../src/indexer";
@@ -40,17 +40,17 @@ describe("Tydro delegation", () => {
     chain.getUserAccountData = [0n, 0n, 0n, 0n, 0n, maxUint256];
     expect(await get(`/v1/credit/tydro?${both}`)).toMatchObject({ effectiveLimitUsd: "0", healthFactor: null });
   });
-  it("answers without a Vellum pool instead of 503", async () => {
+  it("answers without an inkVellum pool instead of 503", async () => {
     const pool = await get<PoolCreditReply>("/v1/credit/pool");
-    expect(pool).toEqual({ mode: "tydro-delegation", pool: TYDRO_POOL, usdcBorrowApr: 0.063, vellumPoolLive: false });
+    expect(pool).toEqual({ mode: "tydro-delegation", pool: TYDRO_POOL, usdcBorrowApr: 0.063, inkVellumPoolLive: false });
     const agent = await get<AgentCreditReply>(`/v1/credit/agent/${AGENT}?delegator=${SPONSOR}`);
-    expect(agent).toMatchObject({ mode: "tydro-delegation", vellumPoolLive: false, score: { total: 0 }, tydro_loans: [], tydro: { borrowAllowanceUsd: "25" } });
+    expect(agent).toMatchObject({ mode: "tydro-delegation", inkVellumPoolLive: false, score: { total: 0 }, tydro_loans: [], tydro: { borrowAllowanceUsd: "25" } });
   });
-  it("keeps the Vellum pool's own answers when one is deployed", async () => {
-    t = await setup({ VELLUM_CREDIT_POOL_ADDRESS: POOL, VELLUM_CREDIT_POOL_DEPLOY_BLOCK: "10" });
+  it("keeps the inkVellum pool's own answers when one is deployed", async () => {
+    t = await setup({ INKVELLUM_CREDIT_POOL_ADDRESS: POOL, INKVELLUM_CREDIT_POOL_DEPLOY_BLOCK: "10" });
     Object.assign(chain, { totalAssets: 5_000_000n, idleAssets: 5_000_000n, lent: 0n, reserveFree: 0n });
     mockChain();
-    expect(await get("/v1/credit/pool")).toMatchObject({ mode: "vellum-pool", vellumPoolLive: true, pool: POOL, tvl_usd: "5.000000", usdcBorrowApr: 0.063 });
+    expect(await get("/v1/credit/pool")).toMatchObject({ mode: "inkvellum-pool", inkVellumPoolLive: true, pool: POOL, tvl_usd: "5.000000", usdcBorrowApr: 0.063 });
   });
   it("refuses bad addresses, and says so when Ink cannot be read", async () => {
     for (const q of ["", `?delegator=${SPONSOR}`, `?delegator=nope&agent=${AGENT}`]) expect((await t.app.request(`/v1/credit/tydro${q}`)).status).toBe(400);

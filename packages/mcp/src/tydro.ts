@@ -1,4 +1,4 @@
-import { readTydroPosition, TYDRO_POOL, tydroCreditAbi, tydroCreditEvents, USDC, VARIABLE_RATE, type TydroPosition } from "@vellum-ink/config";
+import { readTydroPosition, TYDRO_POOL, tydroCreditAbi, tydroCreditEvents, USDC, VARIABLE_RATE, type TydroPosition } from "@inkvellum/config";
 import { parseEventLogs, type Address, type Hex, type PrivateKeyAccount } from "viem";
 import { AgentWallet } from "./onchain";
 

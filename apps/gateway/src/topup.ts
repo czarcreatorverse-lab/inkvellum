@@ -1,4 +1,4 @@
-import { formatAtomic, INK_NETWORK } from "@vellum-ink/config";
+import { formatAtomic, INK_NETWORK } from "@inkvellum/config";
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from "@x402/core/http";
 import type { Context, Hono } from "hono";
 import { getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
@@ -31,8 +31,8 @@ export function mountTopUps(app: Hono, { env, store, processor, payTo, canCharge
 
     const quote = (reason: string, extra: Record<string, unknown> = {}) => {
       const required = buildPaymentRequired({
-        url: `${env.GATEWAY_PUBLIC_URL}/v1/credits/topup`, amount, payTo, error: reason, description: `$${formatAtomic(amount)} of prepaid Vellum Ink inference`,
-        extensions: { vellum: { maxAmountUsd: formatAtomic(amount), maxPrepaidUsd: formatAtomic(max), ...extra } },
+        url: `${env.GATEWAY_PUBLIC_URL}/v1/credits/topup`, amount, payTo, error: reason, description: `$${formatAtomic(amount)} of prepaid inkVellum inference`,
+        extensions: { inkvellum: { maxAmountUsd: formatAtomic(amount), maxPrepaidUsd: formatAtomic(max), ...extra } },
       });
       return c.json(required, 402, { "PAYMENT-REQUIRED": encodePaymentRequiredHeader(required), "Cache-Control": "no-store" });
     };
