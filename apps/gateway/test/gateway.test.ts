@@ -267,11 +267,51 @@ describe("streaming", () => {
   });
   it("pauses streaming for a wallet that did not pay", async () => {
     t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
-    t.facilitator.settle.mockResolvedValueOnce({ success: false, transaction: "", network: "eip155:57073" });
+    t.facilitator.settle.mockImplementationOnce(async () => {
+      t.facilitator.verify.mockResolvedValueOnce({ isValid: false, invalidReason: "insufficient_funds" }); // they moved the money
+      return { success: false, transaction: "", network: "eip155:57073" };
+    });
     await (await paid(body)).text();
     expect((await paid(body)).status).toBe(403);
     t.upstream.mockImplementation(async () => answer());
     expect((await paid(chat)).status).toBe(200);
+  });
+  it.each(["good", "unreadable"])("pauses streaming for a minute, and blames nobody, when it cannot collect a payment that is %s", async (state) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
+      t.facilitator.settle.mockRejectedValue(new Error("settler has no ETH"));
+      const streams = await Promise.all([paid(body), paid(body), paid(body)]);
+      if (state === "unreadable") t.facilitator.verify.mockRejectedValue(new Error("RPC down"));
+      expect(await Promise.all(streams.map(async (r) => (await r.text()).includes("could not be settled")))).toEqual([true, true, true]);
+      t.facilitator.verify.mockResolvedValue({ isValid: true });
+      const calls = t.upstream.mock.calls.length;
+      expect((await paid(body)).status).toBe(503);
+      expect(t.upstream.mock.calls.length).toBe(calls); // no more free answers
+      vi.setSystemTime(Date.now() + 61_000);
+      t.facilitator.settle.mockResolvedValue({ success: true, transaction: TX, network: "eip155:57073" });
+      expect(await (await paid(body)).text()).toContain("x-inference-receipt");
+    } finally { vi.useRealTimers(); }
+  });
+  it("gives the receipt when the payment lands late", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
+    const header = await sign((await (await t.post(body)).json()) as never);
+    t.facilitator.settle.mockRejectedValueOnce(new Error("timed out"));
+    t.client.getLogs.mockImplementationOnce(async () => { land(t, header); return []; }); // mined just after settle() looked
+    t.facilitator.verify.mockResolvedValueOnce({ isValid: true }).mockResolvedValueOnce({ isValid: false, invalidReason: "nonce used" });
+    expect(await (await t.post(body, { "PAYMENT-SIGNATURE": header })).text()).toContain("x-inference-receipt");
+  });
+  it("does not charge when the provider reports a failure on a choice", async () => {
+    const failed = { index: 0, finish_reason: "error", error: { code: 502, message: "Provider disconnected" } };
+    t.upstream.mockImplementation(async () => sse(delta("he"), { choices: [{ ...failed, delta: { content: "" } }] }, usage, "[DONE]"));
+    expect(await (await paid(body)).text()).toContain("You were not charged");
+    t.upstream.mockImplementation(async () => Response.json({ choices: [{ ...failed, message: { role: "assistant", content: "" } }], usage: usage.usage }));
+    expect((await paid(chat)).status).toBe(502);
+    t.upstream.mockImplementation(async () => Response.json({ choices: [{ index: 0, finish_reason: "error", message: { role: "assistant", content: "" } }] }));
+    expect((await paid(chat)).status).toBe(502);
+    expect(t.facilitator.settle).not.toHaveBeenCalled();
+    t.upstream.mockResolvedValueOnce(Response.json({ choices: [failed] })).mockImplementation(async () => answer());
+    expect((await paid(chat)).status).toBe(200); // the next provider answered
   });
 });
 

@@ -53,6 +53,12 @@ describe("against the real gateway", () => {
     expect(Number(receipt.pricing.charged_usdc)).toBeLessThan(0.001);
     expect(t.facilitator.settle).not.toHaveBeenCalled();
   });
+  it("returns a paid answer even if its receipt cannot be checked", async () => {
+    const client = make(rails(), { fetcher: (async (url: string, init?: RequestInit) => { if (url.includes("well-known")) throw new TypeError("fetch failed"); return t.app.request(url, init); }) as typeof fetch });
+    const { response, receiptCheck } = await client.chat(ask());
+    expect(response.choices).toHaveLength(1);
+    expect(receiptCheck).toEqual({ valid: false, reason: "Could not be checked: fetch failed" });
+  });
   it("rejects a tampered receipt", async () => {
     const client = make();
     const { receipt } = await client.chat(ask());
@@ -276,6 +282,29 @@ describe("Tydro rail", () => {
     expect(await client.repay({ amount: 3_000_000n })).toMatchObject({ rail: "tydro", paid_usd: "3.000000", principal_left_usd: "1.000000" });
     expect(await client.repay()).toMatchObject({ paid_usd: "1.000000", principal_left_usd: "0.000000" });
     await expect(client.repay()).rejects.toThrow(/No unpaid Tydro borrowing/);
+  });
+  it("limits repaying to the day's spending beyond what this agent borrowed", async () => {
+    const line = fakeTydro({ debt: 500n, wallet: 900_000_000n, collateral: 10_000n });
+    const guardrails = rails();
+    const client = borrower(line, guardrails);
+    await expect(client.repay({ amount: 500_000_000n })).rejects.toThrow(/MAX_USD_PER_DAY/);
+    expect(line.repay).not.toHaveBeenCalled();
+    await client.borrow(5_000_000n);
+    guardrails.book("spent", 4_000_000n, "wallet", "x");
+    // Together these are $1 over the debt, so the second one counts $1 and a third is refused.
+    await Promise.all([client.repay({ amount: 3_000_000n }), client.repay({ amount: 3_000_000n })]);
+    expect(guardrails.status().spent_last_24h_usd).toBe("5.000000");
+    await expect(client.repay({ amount: 1n })).rejects.toThrow(/MAX_USD_PER_DAY/);
+  });
+  it("does not count a repayment that was never sent", async () => {
+    const line = fakeTydro({ debt: 500n });
+    const guardrails = rails();
+    line.repay.mockRejectedValueOnce(new NotSentError("no gas")).mockRejectedValueOnce(new Error("timed out"));
+    const client = borrower(line, guardrails);
+    await expect(client.repay({ amount: 2_000_000n })).rejects.toThrow("no gas");
+    expect(guardrails.status().spent_last_24h_usd).toBe("0.000000");
+    await expect(client.repay({ amount: 2_000_000n })).rejects.toThrow("timed out");
+    expect(guardrails.status().spent_last_24h_usd).toBe("2.000000");
   });
   it("forgets a draw that was never sent, but keeps one whose fate is unclear", async () => {
     const guardrails = rails();

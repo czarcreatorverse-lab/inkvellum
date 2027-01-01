@@ -36,6 +36,12 @@ export const formatPicoUsd = (pico: bigint) => fixed(pico, 12, 6);
 export const formatAtomic = (units: bigint) => fixed(units, 6, 6);
 
 /**
+ * Letters per token. Random letters, which have long runs without or with only vowels, and runs too long to be a word take
+ * about two. Long words take more tokens each, above all outside English.
+ */
+const lettersPerToken = (run: string) => (run.length > 20 || /[^aeiouy]{4}|[aeiouy]{4}/i.test(run) ? 2 : run.length > 8 ? 3 : 5);
+
+/**
  * Token estimate for quoting, without a per-vendor tokenizer. Linear time, and it
  * deliberately leans high on dense text (hashes, base64, CJK) so quotes cover real usage. Every character
  * must match something here: one that counts for nothing is one that callers can send for free.
@@ -50,7 +56,7 @@ export function estimateTokens(text: string): number {
     else if (c === 32 || c === 9) tokens += run.length === 1 ? 0 : run.length / 4;
     else if (c < 32) tokens += Math.ceil(run.length / 2);
     else if (c >= 48 && c <= 57) tokens += Math.ceil(run.length / 2);
-    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) tokens += Math.ceil(run.length / (/[^aeiouy]{4}/i.test(run) ? 2 : 5)); // no vowels: random letters, not words
+    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) tokens += Math.ceil(run.length / lettersPerToken(run));
     else tokens += 1;
   }
   return Math.ceil(tokens * 1.1);

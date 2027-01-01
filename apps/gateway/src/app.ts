@@ -29,6 +29,8 @@ export interface Deps { env: Env; store: Store; catalog: Catalog; client: InkCli
 
 /** A wallet that took its money away this often in a day must wait before its next call. */
 const MAX_UNPAID = 3;
+/** How long streaming stops for everyone after we fail to collect a good payment, since streamed answers cannot be withheld. */
+const STREAM_PAUSE_MS = 60_000;
 
 /** How a running call will be paid for. `landed` is set when the payment is on Ink already. */
 type Funding = { kind: "x402"; payment: Payment; landed: Hex | null } | { kind: "credit"; id: string; payer: Address; held: bigint };
@@ -45,6 +47,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
   const canCharge = Boolean(env.PAY_TO_ADDRESS) && facilitators.length > 0;
   const lines = new CreditLines(env, client, store, indexer);
   const app = new Hono();
+  let streamsPausedUntil = 0;
 
   app.use(cors({
     origin: "*",
@@ -183,6 +186,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       const unpaid = await store.recentUnpaid(payment.payer);
       if (unpaid >= MAX_UNPAID) return c.json(errorBody("This wallet's payments failed too often today. Try again tomorrow.", "payment_error"), 403);
       if (req.stream && unpaid > 0) return c.json(errorBody("Streaming is paused for this wallet after an unpaid call. Use stream: false.", "payment_error"), 403);
+      if (req.stream && Date.now() < streamsPausedUntil) return c.json(errorBody("Payments cannot be settled right now, so streaming is paused for a minute. You were not charged. Try again shortly, or use stream: false.", "server_error"), 503);
       if (!(await store.reservePayment({ id: payment.id, payer: payment.payer, asset: payment.asset.address, amount: payment.amount }))) {
         return c.json(errorBody("This payment was already used", "payment_error"), 409);
       }
@@ -244,15 +248,23 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     if (funding.kind === "x402") {
       const { payment } = funding;
       txHash = funding.landed ?? (await processor.settle(payment));
+      if (!txHash && call.req.stream) { // the answer is already out, so find out whose fault it was
+        const state = await processor.recheck(payment);
+        if (state === "good") {
+          streamsPausedUntil = Date.now() + STREAM_PAUSE_MS;
+          console.error(`[gateway] could not collect $${formatAtomic(payment.amount)} for a streamed answer. Check the settler's ETH and the RPC.`);
+        }
+        if (state === "good" || state === "bad") await store.markPayment(payment.id, state === "good" ? "uncollected" : "unpaid");
+        else txHash = state;
+      }
       if (!txHash) {
-        // A streamed answer is already out; otherwise the caller withholds it.
-        if (call.req.stream) await store.markPayment(payment.id, "unpaid");
-        else {
+        if (!call.req.stream) { // the caller withholds the answer
           if (await processor.payerAtFault(payment)) await store.recordFailed({ payer: payment.payer, asset: payment.asset.address, amount: payment.amount });
           await store.releasePayment(payment.id);
         }
         return null;
       }
+      if (!funding.landed) streamsPausedUntil = 0;
       charged = payment.amount;
       await tryTo(`mark ${payment.id} settled`, store.markPayment(payment.id, "settled"));
       paymentResponse = encodePaymentResponseHeader({ success: true, transaction: txHash, network: INK_NETWORK, payer: payment.payer, amount: charged.toString() });

@@ -39,6 +39,7 @@ A call paid from the wallet costs its quote, which is priced from `max_tokens`, 
 
 - The agent receives real USDC. **The sponsor owes the debt**, at Tydro's variable rate.
 - The sponsor's allowance is used up as the agent borrows. Repaying lowers the debt but does not refill it.
+- Repaying what the agent itself borrowed is always allowed. Anything beyond that, such as interest, counts toward `MAX_USD_PER_DAY`.
 - Borrowing is refused if it would take the sponsor's health factor below 1.5. This check is in this package, not in Tydro: anyone holding the agent's key can still borrow up to the allowance.
 
 **On the inkVellum pool, after its audit.** Set `INKVELLUM_CREDIT_POOL_ADDRESS`. `CREDIT_RAIL` picks `tydro`, `inkvellum-pool`, or `auto`, which tries Tydro first.
