@@ -19,7 +19,7 @@ const openai = new OpenAI({
 const answer = await openai.chat.completions.create({
   model: "claude-sonnet-5.6",
   messages: [{ role: "user", content: "Hello" }],
-  max_tokens: 300,
+  max_tokens: 1000, // covers thinking too
 });`;
 
 export const mcpConfig = (extra = {}, env = {}) => JSON.stringify({ mcpServers: { "inkvellum": { ...extra, command: "npx", args: ["-y", "@vellum-ink/mcp"], env: { INKVELLUM_GATEWAY_URL: GATEWAY_URL, AGENT_PRIVATE_KEY: "0x...", MAX_USD_PER_CALL: "0.25", MAX_USD_PER_DAY: "5", ...env } } } }, null, 2);

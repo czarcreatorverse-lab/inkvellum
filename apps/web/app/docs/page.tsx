@@ -72,7 +72,8 @@ export default function Docs() {
             <P>You pay the provider’s token price plus {spread}. Current prices for every model are in the <Link href="/#pricing" className="link">price table</Link> and at <C>/v1/models</C>.</P>
             <List items={[
               <>The quote is the price. It is worked out from your prompt and <C>max_tokens</C>, and the whole amount settles even if the answer is shorter.</>,
-              <>Keep <C>max_tokens</C> close to what you need. If you leave it out, the quote allows for 1,024 tokens.</>,
+              <><C>max_tokens</C> covers the model’s thinking as well as its answer. If it is too low, the model can use it all on thinking, and you pay for a call with no answer. If you leave it out, the limit is 1,024.</>,
+              <>Most models think before they answer. Set <C>reasoning_effort</C> to <C>low</C> for simple questions. Models differ in the levels they accept, and only some accept <C>none</C>.</>,
               <>A call paid from a wallet costs at least ${DEFAULT_MIN_CHARGE_USD}, which covers its network fee.</>,
               "Some models cost more on very long prompts. The quote already includes this.",
               "If a price changes, the previous one is still accepted for up to two minutes.",

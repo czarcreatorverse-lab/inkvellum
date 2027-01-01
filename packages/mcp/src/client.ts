@@ -18,7 +18,7 @@ import type { TydroLine } from "./tydro";
 export type CreditRail = "tydro" | "inkvellum-pool" | "auto";
 
 export interface ChatMessage { role: string; content?: string | null; [key: string]: unknown }
-export interface ChatParams { model: string; messages: ChatMessage[]; max_tokens?: number; temperature?: number; tools?: unknown[]; tool_choice?: unknown }
+export interface ChatParams { model: string; messages: ChatMessage[]; max_tokens?: number; reasoning_effort?: string; temperature?: number; tools?: unknown[]; tool_choice?: unknown }
 export interface ChatResult { response: Record<string, unknown>; receipt: InferenceReceipt; receiptCheck: ReceiptCheck }
 
 export interface ClientOptions {
