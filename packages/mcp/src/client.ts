@@ -59,6 +59,7 @@ export class InkVellumClient {
   private readonly autoBorrow?: { chunk: bigint; termDays: number };
   private readonly retryMs: number;
   private drawing?: Promise<{ rail: string }>;
+  private repaying: Promise<unknown> = Promise.resolve();
 
   constructor(options: ClientOptions) {
     this.url = options.gatewayUrl.replace(/\/$/, "");
@@ -179,7 +180,10 @@ export class InkVellumClient {
     const header = res.headers.get("x-inference-receipt");
     if (!header) throw new Error("The gateway answered without a receipt");
     const receipt = JSON.parse(header) as InferenceReceipt;
-    return { response: (await res.json()) as Record<string, unknown>, receipt, receiptCheck: await this.checkReceipt(receipt) };
+    const response = (await res.json()) as Record<string, unknown>;
+    // The answer is paid for by now, so a check that cannot run must not lose it.
+    const receiptCheck = await this.checkReceipt(receipt).catch((e: Error): ReceiptCheck => ({ valid: false, reason: `Could not be checked: ${e.message}` }));
+    return { response, receipt, receiptCheck };
   }
 
   /** Buys prepaid credit from the wallet. Calls then cost their metered price instead of the quote. */
@@ -262,8 +266,16 @@ export class InkVellumClient {
     }
   }
 
-  /** On Tydro, `amount` defaults to what this agent borrowed and has not repaid. On the inkVellum pool, a loan is repaid whole. */
-  async repay({ loanId, amount }: { loanId?: number; amount?: bigint } = {}) {
+  /**
+   * On Tydro, `amount` defaults to what this agent borrowed and has not repaid. On the inkVellum pool, a loan is repaid whole.
+   * One at a time, so that two repayments cannot both count as the same debt.
+   */
+  repay(params: { loanId?: number; amount?: bigint } = {}) {
+    const run = this.repaying.then(() => this.repayNow(params));
+    this.repaying = run.catch(() => undefined);
+    return run;
+  }
+  private async repayNow({ loanId, amount }: { loanId?: number; amount?: bigint }) {
     const owed = this.tydro ? this.guardrails.tydroDebt(this.tydro.delegator) : 0n;
     const onTydro = loanId === undefined && this.rails[0] === "tydro" && (this.rails.length === 1 || amount !== undefined || owed > 0n);
     if (!onTydro) {
@@ -275,7 +287,19 @@ export class InkVellumClient {
     if (usdcDebt === 0n) { this.guardrails.changeTydroDebt(line.delegator, -owed); throw new Error("The sponsor owes no USDC on Tydro, so there is nothing to repay."); }
     const wanted = amount ?? owed;
     if (wanted === 0n) throw new Error("No unpaid Tydro borrowing is recorded here. To pay down the sponsor's debt anyway, give amount_usd.");
-    const { tx, paid } = await line.repay(wanted < usdcDebt ? wanted : usdcDebt);
+    const paying = wanted < usdcDebt ? wanted : usdcDebt;
+    // Returning what this agent borrowed is always allowed. Anything beyond that is its own money, so the daily limit applies.
+    const id = randomUUID();
+    if (paying > owed) this.guardrails.book(id, paying - owed, "wallet", "Repaying more than this agent borrowed");
+    let done: { tx: Hex; paid: bigint };
+    try {
+      done = await line.repay(paying);
+    } catch (e) {
+      if (e instanceof NotSentError) this.guardrails.releaseAt(id, 0); // otherwise it may still land, so it stays counted
+      throw e;
+    }
+    const { tx, paid } = done;
+    this.guardrails.settle(id, paid > owed ? paid - owed : 0n);
     this.guardrails.changeTydroDebt(line.delegator, -paid);
     return {
       rail: "tydro" as const, tx, paid_usd: formatAtomic(paid), sponsor: line.delegator, principal_left_usd: formatAtomic(this.guardrails.tydroDebt(line.delegator)),

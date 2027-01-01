@@ -35,6 +35,12 @@ describe("estimateTokens", () => {
     expect(estimateTokens("1 ".repeat(100))).toBeGreaterThanOrEqual(199);
     expect(estimateTokens("xqzjvkwpbt".repeat(20))).toBeGreaterThanOrEqual(100);
   });
+  it("covers long words in other languages, and invented ones", () => { // real counts from OpenAI's o200k tokenizer
+    expect(estimateTokens("Kaikki ihmiset syntyvat vapaina ja tasavertaisina arvoltaan ja oikeuksiltaan. Heille on annettu jarki ja omatunto.")).toBeGreaterThanOrEqual(36);
+    expect(estimateTokens("Watu wote wamezaliwa huru, hadhi na haki zao ni sawa. Wote wamejaliwa akili na dhamiri, hivyo yapasa watendeane kindugu.")).toBeGreaterThanOrEqual(36);
+    expect(estimateTokens("aeiou".repeat(800))).toBeGreaterThanOrEqual(2_000);
+    expect(estimateTokens("bakodu".repeat(600))).toBeGreaterThanOrEqual(1_800);
+  });
   it("is linear on hostile input", () => {
     const start = Date.now();
     estimateTokens("a".repeat(2_000_000) + "🙂".repeat(100_000));

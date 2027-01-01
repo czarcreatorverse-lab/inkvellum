@@ -48,7 +48,7 @@ export class AgentWallet {
   /** Lets `spender` take exactly `amount` of the wallet's USDC, once it is sure the wallet has it. */
   protected async approveUsdc(spender: Address, amount: bigint): Promise<void> {
     const balance = await this.walletBalance(USDC.address);
-    if (balance < amount) throw new Error(`Repaying takes $${formatAtomic(amount)} in USDC, but the wallet holds $${formatAtomic(balance)}.`);
+    if (balance < amount) throw new NotSentError(`Repaying takes $${formatAtomic(amount)} in USDC, but the wallet holds $${formatAtomic(balance)}.`);
     const allowance = await this.reader.readContract({ address: USDC.address, abi: erc20Abi, functionName: "allowance", args: [this.account.address, spender] });
     if (allowance < amount) await this.send(() => this.wallet.writeContract({ address: USDC.address, abi: erc20Abi, functionName: "approve", args: [spender, amount] }), 2);
   }

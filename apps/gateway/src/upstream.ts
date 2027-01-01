@@ -41,8 +41,11 @@ export function readUsage(value: unknown): Usage | undefined {
     ? { prompt: u.prompt_tokens, completion: u.completion_tokens } : undefined;
 }
 
+/** A provider can report a failure inside a 200: at the top level, on a choice, or only as the finish reason. */
 function errorText(value: unknown): string | undefined {
-  const e = (value as { error?: unknown } | null)?.error;
+  const { error, choices } = (value ?? {}) as { error?: unknown; choices?: unknown };
+  const failed = (Array.isArray(choices) ? (choices as ({ error?: unknown; finish_reason?: unknown } | null)[]) : []).find((c) => c?.error || c?.finish_reason === "error");
+  const e = error || (failed && (failed.error || "provider error"));
   if (!e) return undefined;
   return typeof e === "string" ? e : ((e as { message?: string }).message ?? "provider error");
 }

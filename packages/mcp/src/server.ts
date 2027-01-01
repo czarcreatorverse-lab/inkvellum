@@ -41,7 +41,7 @@ export function createServer(client: InkVellumClient, version: string): McpServe
     const choice = (response.choices as { message?: unknown; finish_reason?: string }[])[0];
     return {
       message: choice?.message, finish_reason: choice?.finish_reason, charged_usd: receipt.pricing.charged_usdc, tokens: receipt.tokens,
-      receipt_id: receipt.receipt_id, receipt_valid: receiptCheck.valid, tx: receipt.tx_hash && explorerTx(receipt.tx_hash),
+      receipt_id: receipt.receipt_id, receipt_valid: receiptCheck.valid, ...(receiptCheck.valid ? {} : { receipt_problem: receiptCheck.reason }), tx: receipt.tx_hash && explorerTx(receipt.tx_hash),
     };
   }));
 
@@ -87,7 +87,7 @@ export function createServer(client: InkVellumClient, version: string): McpServe
   }, ({ amount_usd, term_days }) => reply(async () => withLink(await client.borrow(parseUnits(amount_usd, 6), term_days))));
 
   server.registerTool("repay_loan", {
-    description: "Repay in USDC from the agent's wallet. On the Tydro rail this pays down the sponsor's debt, by amount_usd or else by what this agent borrowed and has not repaid. On the inkVellum pool rail it repays one of the agent's own loans whole, the oldest unless loan_id is given. A loan counts most toward the credit score if it was held at least 7 days.",
+    description: "Repay in USDC from the agent's wallet. On the Tydro rail this pays down the sponsor's debt, by amount_usd or else by what this agent borrowed and has not repaid. Anything beyond that counts toward the daily spending limit. On the inkVellum pool rail it repays one of the agent's own loans whole, the oldest unless loan_id is given. A loan counts most toward the credit score if it was held at least 7 days.",
     inputSchema: { amount_usd: amount.optional().describe("Tydro only"), loan_id: z.number().int().positive().optional().describe("inkVellum pool only") }, annotations: spends,
   }, ({ amount_usd, loan_id }) => reply(async () => withLink(await client.repay({ loanId: loan_id, amount: amount_usd === undefined ? undefined : parseUnits(amount_usd, 6) }))));
 

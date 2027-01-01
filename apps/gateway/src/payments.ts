@@ -213,6 +213,15 @@ export class PaymentProcessor {
     }
   }
 
+  /** After a failed settlement: its transaction if it landed late, "good" if the failure was ours, or "bad" if the payer's. */
+  async recheck(p: Payment): Promise<Hex | "good" | "bad"> {
+    try {
+      return (await this.accept(p)) ?? "good";
+    } catch (e) {
+      return e instanceof PaymentError ? "bad" : "good";
+    }
+  }
+
   /** Can this wallet cover everything it has promised to calls still in flight? */
   async coversPending(p: Payment, pending: bigint): Promise<boolean> {
     if (pending <= p.amount) return true; // only this call, which verify() already covered
