@@ -45,7 +45,7 @@
   /* One look for every pill control; the state comes from the element itself. */
   .pill { display: inline-flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--color-rule); background: var(--color-surface); padding: 0 1.05rem; font-size: 0.9375rem; font-weight: 500; white-space: nowrap; transition: background-color 150ms, color 150ms, border-color 150ms; }
   .pill:hover { border-color: var(--color-ink); }
-  .pill[aria-selected="true"], .pill[aria-current="page"], input:checked + .pill { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-surface); }
+  .pill[aria-selected="true"], .pill[aria-current], input:checked + .pill { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-surface); }
   input:focus-visible + .pill { outline: 2px solid var(--color-violet); outline-offset: 3px; }
   .on-dark .pill { background: transparent; border-color: rgb(255 255 255 / 0.28); color: white; }
   .on-dark .pill:hover { border-color: white; }

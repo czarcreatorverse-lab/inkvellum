@@ -36,3 +36,11 @@ export const DIRECTORY_URL = "https://inkgentic.trade/directory";
 export const money = (n: number, digits = 2) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Per-1M prices: cents when whole, more digits when needed. */
 export const rate = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** The site's pages, as listed in the top bar, the phone menu and the footer. */
+export const PRODUCT_LINKS = [["/#pricing", "Pricing"], ["/yield", "Yield Calculator"], ["/credit", "Credit Lines"], ["/verify", "Verify Receipt"], ["/integrations", "Integrations"]] as const;
+export const SITE_LINKS = [
+  // ["/directory", "Directory"], // Uncomment once app/directory exists. Until then it would be a 404.
+  ["/ecosystem", "Ecosystem"],
+  ["/docs", "Docs"],
+] as const;
