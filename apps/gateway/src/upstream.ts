@@ -1,8 +1,8 @@
-import type { DirectProvider, ModelSpec } from "@inkvellum/config";
+import type { DirectProvider, ModelSpec, Rates } from "@inkvellum/config";
 import type { Env } from "./env";
 import type { ChatRequest } from "./request";
 
-interface Route { baseUrl: string; apiKey?: string; model: string; tokenField: "max_tokens" | "max_completion_tokens" }
+interface Route { baseUrl: string; apiKey?: string; model: string; tokenField: "max_tokens" | "max_completion_tokens"; capped?: boolean }
 export interface Usage { prompt: number; completion: number }
 export interface Chunk { [key: string]: unknown }
 
@@ -25,7 +25,7 @@ export function routesFor(env: Env, model: ModelSpec): Route[] {
   }
   const routes: Route[] = [];
   if (model.openrouterId) {
-    for (const apiKey of env.OPENROUTER_API_KEY ?? []) routes.push({ baseUrl: "https://openrouter.ai/api/v1", apiKey, model: model.openrouterId, tokenField: "max_tokens" });
+    for (const apiKey of env.OPENROUTER_API_KEY ?? []) routes.push({ baseUrl: "https://openrouter.ai/api/v1", apiKey, model: model.openrouterId, tokenField: "max_tokens", capped: true });
   }
   if (model.direct) {
     const { provider, model: id } = model.direct;
@@ -68,12 +68,23 @@ async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<Chunk>
   }
 }
 
-export type UpstreamResult = { attempts: number } & ({ stream: false; body: Chunk } | { stream: true; chunks: AsyncGenerator<Chunk> });
+/**
+ * The dearest provider OpenRouter may pick, in USD per million tokens: what we charge, spread included.
+ * Without it, OpenRouter can fall back to one costing several times the listed price, at our expense.
+ */
+export function maxPrice(rates: Rates, spreadBps: number): { prompt: number; completion: number } {
+  const withSpread = (usd: number) => Math.round(usd * (10_000 + spreadBps) * 100) / 1e6;
+  return { prompt: withSpread(rates.input), completion: withSpread(rates.output) };
+}
+
+/** `stop` hangs up on the provider, for a stream that will not be read. */
+export type UpstreamResult = { attempts: number } & ({ stream: false; body: Chunk } | { stream: true; chunks: AsyncGenerator<Chunk>; stop: () => void });
 
 /** Tries each route in turn. A streaming call can fail over until its first good chunk arrives. */
-export async function callUpstream(routes: Route[], req: ChatRequest, maxTokens: number, timeoutMs: number, fetcher: typeof fetch): Promise<UpstreamResult> {
+export async function callUpstream(routes: Route[], req: ChatRequest, maxTokens: number, max_price: { prompt: number; completion: number }, timeoutMs: number, fetcher: typeof fetch): Promise<UpstreamResult> {
   const { model: _m, max_tokens: _a, max_completion_tokens: _b, stream, stream_options: _s, ...rest } = req;
-  const signal = AbortSignal.timeout(timeoutMs); // one budget for the whole call, failover included
+  const hangUp = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), hangUp.signal]); // one budget for the whole call, failover included
   let attempts = 0;
   for (const route of routes) {
     try {
@@ -81,7 +92,7 @@ export async function callUpstream(routes: Route[], req: ChatRequest, maxTokens:
         method: "POST",
         signal,
         headers: { "content-type": "application/json", ...(route.apiKey ? { authorization: `Bearer ${route.apiKey}` } : {}) },
-        body: JSON.stringify({ ...rest, model: route.model, [route.tokenField]: maxTokens, ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}) }),
+        body: JSON.stringify({ ...rest, model: route.model, [route.tokenField]: maxTokens, ...(route.capped ? { provider: { max_price } } : {}), ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}) }),
       });
       if (!res.ok) {
         const detail = errorText(await res.json().catch(() => null));
@@ -101,7 +112,7 @@ export async function callUpstream(routes: Route[], req: ChatRequest, maxTokens:
       if (first.done) throw new Error("empty stream");
       const failure = errorText(first.value);
       if (failure) throw new Error(failure);
-      return { stream: true, chunks: checked(first.value, source), attempts };
+      return { stream: true, chunks: checked(first.value, source), stop: () => hangUp.abort(), attempts };
     } catch (e) {
       if (e instanceof UpstreamError) throw e;
       attempts++;

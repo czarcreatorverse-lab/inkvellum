@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  BRAND, chargeAtomic, estimateTokens, formatAtomic, formatPicoUsd, HOLDER_SPREAD_BPS, INK_CHAIN_ID, INK_NETWORK, PAYMENT_ASSETS, receiptMessage, USDC,
+  BRAND, chargeAtomic, estimateTokens, formatAtomic, formatPicoUsd, HOLDER_SPREAD_BPS, INK_CHAIN_ID, INK_NETWORK, PAYMENT_ASSETS, ratesFor, receiptMessage, USDC,
   verifyReceipt, wholesalePico, type InferenceReceipt, type ModelPricing, type ModelSpec, type ReceiptBody,
 } from "@inkvellum/config";
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from "@x402/core/http";
@@ -20,7 +20,7 @@ import { buildPaymentRequired, FacilitatorsDown, parsePayment, PaymentError, Pay
 import { boundUsage, chatRequest, type ChatRequest } from "./request";
 import type { Store } from "./store";
 import { mountTopUps } from "./topup";
-import { callUpstream, readUsage, routesFor, UpstreamError, type Chunk, type Usage } from "./upstream";
+import { callUpstream, maxPrice, readUsage, routesFor, UpstreamError, type Chunk, type Usage } from "./upstream";
 
 /** Quoted when PAY_TO_ADDRESS is unset in development. Paid calls are refused in that state. */
 const UNCONFIGURED_PAY_TO: Address = "0x000000000000000000000000000000000000dEaD";
@@ -29,10 +29,8 @@ export interface Deps { env: Env; store: Store; catalog: Catalog; client: InkCli
 
 /** A wallet that took its money away this often in a day must wait before its next call. */
 const MAX_UNPAID = 3;
-/** How long streaming stops for everyone after we fail to collect a good payment, since streamed answers cannot be withheld. */
-const STREAM_PAUSE_MS = 60_000;
 
-/** How a running call will be paid for. `landed` is set when the payment is on Ink already. */
+/** How a running call will be paid for. `landed` is set once the payment is on Ink. */
 type Funding = { kind: "x402"; payment: Payment; landed: Hex | null } | { kind: "credit"; id: string; payer: Address; held: bigint };
 
 interface Call { req: ChatRequest; model: ModelSpec; pricing: ModelPricing; spreadBps: number; funding: Funding; promptEstimate: number }
@@ -47,7 +45,6 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
   const canCharge = Boolean(env.PAY_TO_ADDRESS) && facilitators.length > 0;
   const lines = new CreditLines(env, client, store, indexer);
   const app = new Hono();
-  let streamsPausedUntil = 0;
 
   app.use(cors({
     origin: "*",
@@ -142,9 +139,9 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     const paymentHeader = c.req.header("payment-signature") ?? c.req.header("x-payment");
     const creditHeader = c.req.header("x-credit-authorization");
 
-    if (!paymentHeader && !creditHeader) return quote("Payment required", claimedPayer);
-    const routes = routesFor(env, model);
+    const routes = routesFor(env, model); // checked before quoting, so nobody signs for a model that cannot answer
     if (routes.length === 0) return c.json(errorBody(`${model.id} has no provider configured. You were not charged.`, "server_error"), 503);
+    if (!paymentHeader && !creditHeader) return quote("Payment required", claimedPayer);
 
     // --- Take the money's promise first: nothing reaches a provider until this block succeeds. ---
     // A prepaid or borrowed balance goes first, then x402.
@@ -182,11 +179,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
       if (!covered) return quote("Payment is below the current quote", payment.payer);
       pricing = covered;
 
-      // A streamed answer cannot be withheld, so wallets that recently failed to pay for one must use non-streaming calls.
-      const unpaid = await store.recentUnpaid(payment.payer);
-      if (unpaid >= MAX_UNPAID) return c.json(errorBody("This wallet's payments failed too often today. Try again tomorrow.", "payment_error"), 403);
-      if (req.stream && unpaid > 0) return c.json(errorBody("Streaming is paused for this wallet after an unpaid call. Use stream: false.", "payment_error"), 403);
-      if (req.stream && Date.now() < streamsPausedUntil) return c.json(errorBody("Payments cannot be settled right now, so streaming is paused for a minute. You were not charged. Try again shortly, or use stream: false.", "server_error"), 503);
+      if ((await store.recentUnpaid(payment.payer)) >= MAX_UNPAID) return c.json(errorBody("This wallet's payments failed too often today. Try again tomorrow.", "payment_error"), 403);
       if (!(await store.reservePayment({ id: payment.id, payer: payment.payer, asset: payment.asset.address, amount: payment.amount }))) {
         return c.json(errorBody("This payment was already used", "payment_error"), 409);
       }
@@ -208,17 +201,29 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     const call: Call = { req, model, pricing, spreadBps, funding, promptEstimate: bound.prompt };
     let result;
     try {
-      result = await callUpstream(routes, req, bound.completion, env.UPSTREAM_TIMEOUT_MS, fetcher);
+      result = await callUpstream(routes, req, bound.completion, maxPrice(ratesFor(pricing, bound.prompt), spreadBps), env.UPSTREAM_TIMEOUT_MS, fetcher);
     } catch (e) {
       await cancel(funding);
       if (e instanceof UpstreamError) return c.json(errorBody(`${e.message} ${afterFailure(funding)}`, e.status === 400 ? "invalid_request_error" : "server_error"), e.status);
       throw e;
     }
-    if (result.stream) return streamAnswer(call, result.chunks, result.attempts);
+    const withheld = () => quote("Payment could not be confirmed, so the answer was withheld. If it still reaches Ink, send the same payment again within 10 minutes to use it.", fundingPayer(funding), { paymentMayLand: true });
+    if (result.stream) {
+      // A streamed answer cannot be taken back, so the money is collected once the provider starts answering and before any of it is sent.
+      if (funding.kind === "x402") {
+        funding.landed ??= await collect(funding.payment);
+        if (!funding.landed) {
+          result.stop();
+          return withheld();
+        }
+        await tryTo(`mark ${funding.payment.id} settled`, store.markPayment(funding.payment.id, "settled"));
+      }
+      return streamAnswer(call, result.chunks, result.attempts);
+    }
 
     const usage = readUsage(result.body);
     const settled = await finalize(call, usage, JSON.stringify(result.body.choices), result.attempts, randomUUID());
-    if (!settled) return quote("Payment could not be confirmed, so the answer was withheld. If it still reaches Ink, send the same payment again within 10 minutes to use it.", fundingPayer(funding), { paymentMayLand: true });
+    if (!settled) return withheld();
     setReceiptHeaders(c, settled);
     return c.json({ ...result.body, model: model.id });
   });
@@ -235,6 +240,31 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
     await store.releasePayment(f.kind === "x402" ? f.payment.id : f.id);
   }
 
+  /** Moves the money. Null means it did not go through, so the answer must be withheld. */
+  async function collect(payment: Payment): Promise<Hex | null> {
+    const txHash = await processor.settle(payment);
+    if (txHash) return txHash;
+    if (await processor.payerAtFault(payment)) await store.recordFailed({ payer: payment.payer, asset: payment.asset.address, amount: payment.amount });
+    await store.releasePayment(payment.id);
+    return null;
+  }
+
+  /** Undoes the charge for a stream that broke off, and says so. Money already on Ink comes back as prepaid balance. */
+  async function refundStream(f: Funding): Promise<string> {
+    if (f.kind === "credit") {
+      await cancel(f);
+      return afterFailure(f);
+    }
+    const { id, payer, amount } = f.payment;
+    try {
+      await store.deposit(`refund:${id}`, payer, amount, "refund");
+      return `The $${formatAtomic(amount)} you paid was added to your prepaid balance.`;
+    } catch (e) {
+      console.error(`[gateway] PAID BUT NOT REFUNDED: ${payer} ${formatAtomic(amount)} ${f.landed}`, e);
+      return `Your payment (${f.landed}) could not be returned to your prepaid balance. Keep that transaction hash.`;
+    }
+  }
+
   /** Charges for a call that succeeded and signs its receipt. Null means the payment did not go through. */
   async function finalize(call: Call, usage: Usage | undefined, output: string, attempts: number, receiptId: string): Promise<{ receipt: InferenceReceipt; paymentResponse?: string } | null> {
     const { model, pricing, spreadBps, funding } = call;
@@ -247,24 +277,8 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
 
     if (funding.kind === "x402") {
       const { payment } = funding;
-      txHash = funding.landed ?? (await processor.settle(payment));
-      if (!txHash && call.req.stream) { // the answer is already out, so find out whose fault it was
-        const state = await processor.recheck(payment);
-        if (state === "good") {
-          streamsPausedUntil = Date.now() + STREAM_PAUSE_MS;
-          console.error(`[gateway] could not collect $${formatAtomic(payment.amount)} for a streamed answer. Check the settler's ETH and the RPC.`);
-        }
-        if (state === "good" || state === "bad") await store.markPayment(payment.id, state === "good" ? "uncollected" : "unpaid");
-        else txHash = state;
-      }
-      if (!txHash) {
-        if (!call.req.stream) { // the caller withholds the answer
-          if (await processor.payerAtFault(payment)) await store.recordFailed({ payer: payment.payer, asset: payment.asset.address, amount: payment.amount });
-          await store.releasePayment(payment.id);
-        }
-        return null;
-      }
-      if (!funding.landed) streamsPausedUntil = 0;
+      txHash = funding.landed ?? (await collect(payment));
+      if (!txHash) return null;
       charged = payment.amount;
       await tryTo(`mark ${payment.id} settled`, store.markPayment(payment.id, "settled"));
       paymentResponse = encodePaymentResponseHeader({ success: true, transaction: txHash, network: INK_NETWORK, payer: payment.payer, amount: charged.toString() });
@@ -295,7 +309,7 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
   /**
    * Headers go out before the token counts exist, so a stream carries X-Receipt-Id up front and the
    * signed receipt as an SSE comment before [DONE]. OpenAI clients ignore comments.
-   * If the reader hangs up, the call still runs to completion and settles.
+   * If the reader hangs up, the call still runs to completion.
    */
   function streamAnswer(call: Call, chunks: AsyncGenerator<Chunk>, attempts: number): Response {
     const receiptId = randomUUID();
@@ -317,17 +331,12 @@ export function createApp({ env, store, catalog, client, facilitators, indexer =
             }
           } catch (e) {
             console.warn(`[gateway] stream failed: ${(e as Error).message}`);
-            await cancel(call.funding);
-            send(`data: ${JSON.stringify(errorBody(`The provider failed mid-answer. ${afterFailure(call.funding)}`, "server_error"))}\n\n`);
+            send(`data: ${JSON.stringify(errorBody(`The provider failed mid-answer. ${await refundStream(call.funding)}`, "server_error"))}\n\n`);
             return;
           }
           const settled = await finalize(call, usage, output, attempts, receiptId);
-          if (settled) {
-            if (settled.paymentResponse) send(`: payment-response ${settled.paymentResponse}\n\n`);
-            send(`: x-inference-receipt ${JSON.stringify(settled.receipt)}\n\n`);
-          } else {
-            send(`data: ${JSON.stringify(errorBody("Payment could not be settled", "payment_error"))}\n\n`);
-          }
+          if (settled?.paymentResponse) send(`: payment-response ${settled.paymentResponse}\n\n`);
+          if (settled) send(`: x-inference-receipt ${JSON.stringify(settled.receipt)}\n\n`);
           send("data: [DONE]\n\n");
         })()
           .catch((e) => console.error("[gateway] stream finalize:", e))

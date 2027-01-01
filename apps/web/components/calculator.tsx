@@ -66,7 +66,7 @@ export function Calculator({ models, markets }: { models: CatalogEntry[]; market
           <div className="frame pad">
           <h2>Calls covered each day</h2>
           {(Object.keys(TIERS) as Tier[]).map((tier) => {
-            const rows = models.filter((m) => m.tier === tier);
+            const rows = models.filter((m) => m.tier === tier && m.available);
             return rows.length > 0 && (
               <table key={tier} className="data mt-5">
                 <caption className="pt-3 text-left font-semibold">{TIERS[tier].label}</caption>

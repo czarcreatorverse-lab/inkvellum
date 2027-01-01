@@ -28,6 +28,8 @@ export interface ModelSpec {
   /** Snapshot from OpenRouter, 2026-12-27. The gateway refreshes these while running. */
   pricing: ModelPricing;
   openrouterId?: string;
+  /** Long prompts are cached without being asked, and writing them costs more than plain input. `pricing` includes that. */
+  cachesByItself?: boolean;
   direct?: { provider: DirectProvider; model: string };
 }
 
@@ -45,7 +47,7 @@ export const MODELS: readonly ModelSpec[] = [
   {
     id: "gpt-6.2-sol", name: "GPT-6.2 Sol", tier: "frontier",
     contextLength: 1_050_000, maxOutputTokens: 128_000,
-    pricing: { input: 2, output: 10, longContext: { minPromptTokens: 272_000, input: 4, output: 15 } },
+    pricing: { input: 2.5, output: 10, longContext: { minPromptTokens: 272_000, input: 5, output: 15 } }, cachesByItself: true,
     openrouterId: "openai/gpt-6.2-sol", direct: { provider: "openai", model: "gpt-6.2-sol" },
   },
   {

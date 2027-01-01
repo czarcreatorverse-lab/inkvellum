@@ -13,7 +13,8 @@ const openrouterModels = z.object({
     pricing: z.object({
       prompt: price,
       completion: price,
-      overrides: z.array(z.object({ prompt: price.optional(), completion: price.optional(), min_prompt_tokens: z.number().optional() })).optional(),
+      input_cache_write: price.optional(),
+      overrides: z.array(z.object({ prompt: price.optional(), completion: price.optional(), input_cache_write: price.optional(), min_prompt_tokens: z.number().optional() })).optional(),
     }).optional().catch(undefined),
   })),
 });
@@ -21,18 +22,22 @@ type RemotePricing = NonNullable<z.output<typeof openrouterModels>["data"][numbe
 
 const perMillion = (usd: number) => Math.round(usd * 1e12) / 1e6;
 
-/** Time-of-day surcharges are folded in at their highest rate, so a quote always covers the call. */
-export function toPricing(p: RemotePricing): ModelPricing {
+/**
+ * Time-of-day surcharges are folded in at their highest rate, so a quote always covers the call. So is the
+ * surcharge for writing to the cache, for models that cache long prompts without being asked.
+ */
+export function toPricing(p: RemotePricing, cachesByItself = false): ModelPricing {
+  const written = (r: { input_cache_write?: number }) => (cachesByItself ? (r.input_cache_write ?? 0) : 0);
   const timed = (p.overrides ?? []).filter((o) => o.min_prompt_tokens === undefined);
   const long = (p.overrides ?? []).find((o) => o.min_prompt_tokens !== undefined);
   const out: ModelPricing = {
-    input: perMillion(Math.max(p.prompt, ...timed.map((o) => o.prompt ?? 0))),
+    input: perMillion(Math.max(p.prompt, written(p), ...timed.map((o) => Math.max(o.prompt ?? 0, written(o))))),
     output: perMillion(Math.max(p.completion, ...timed.map((o) => o.completion ?? 0))),
   };
   if (long?.min_prompt_tokens) {
     out.longContext = {
       minPromptTokens: long.min_prompt_tokens,
-      input: perMillion(long.prompt ?? p.prompt),
+      input: perMillion(Math.max(long.prompt ?? p.prompt, written(long))),
       output: perMillion(long.completion ?? p.completion),
     };
   }
@@ -78,7 +83,7 @@ export class Catalog {
       const p = model.openrouterId ? remote.get(model.openrouterId) : undefined;
       if (!p || p.prompt + p.completion === 0) continue; // a zero price is far likelier a feed glitch than a gift
       this.previous.set(model.id, model.pricing);
-      model.pricing = toPricing(p);
+      model.pricing = toPricing(p, model.cachesByItself);
     }
     this.updatedAt = Date.now();
   }
