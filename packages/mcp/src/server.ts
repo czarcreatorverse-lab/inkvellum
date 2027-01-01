@@ -7,11 +7,19 @@ import type { ChatParams, InkVellumClient } from "./client";
 const chatShape = {
   model: z.string().describe("Model ID from list_models, for example deepseek-v4.1-flash"),
   messages: z.array(z.looseObject({ role: z.enum(["system", "developer", "user", "assistant", "tool"]), content: z.string().nullish() })).min(1).describe("OpenAI-style messages"),
-  max_tokens: z.number().int().positive().optional().describe("Caps the answer and the price. Defaults to 1024"),
+  max_tokens: z.number().int().positive().optional().describe("Caps thinking and answer together, and sets the price. Defaults to 1024. Most models think first, so a low cap can leave no answer"),
+  reasoning_effort: z.enum(["none", "low", "medium", "high", "xhigh", "max"]).optional().describe("How much the model thinks before answering. Use low for simple questions. Models differ in the levels they accept, and many refuse none"),
   temperature: z.number().min(0).max(2).optional(),
   tools: z.array(z.looseObject({})).optional().describe("OpenAI-style function tools"),
   tool_choice: z.union([z.string(), z.looseObject({})]).optional(),
 };
+
+/** A model that runs out of tokens is still paid for, so say what to change. */
+function cutShort(choice?: { message?: { content?: unknown; tool_calls?: unknown[] }; finish_reason?: string }): string | undefined {
+  if (choice?.finish_reason !== "length") return undefined;
+  const empty = !choice.message?.content && !choice.message?.tool_calls?.length;
+  return `${empty ? "There is no answer: the model used all of max_tokens first, most likely on thinking" : "The answer was cut off at max_tokens, which also covers the model's thinking"}. Raise max_tokens, or lower reasoning_effort.`;
+}
 
 async function reply(run: () => Promise<unknown>) {
   try {
@@ -34,13 +42,14 @@ export function createServer(client: InkVellumClient, version: string): McpServe
     reply(() => client.estimate(args as ChatParams)));
 
   server.registerTool("chat_completion", {
-    description: "Run a model and pay for it from the agent's prepaid balance or wallet on Ink. Spends real money, within the configured limits. The price is the quote for max_tokens, so keep max_tokens tight.",
+    description: "Run a model and pay for it from the agent's prepaid balance or wallet on Ink. Spends real money, within the configured limits. The price is the quote for max_tokens, which has to cover the model's thinking as well as its answer.",
     inputSchema: chatShape, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, (args) => reply(async () => {
     const { response, receipt, receiptCheck } = await client.chat(args as ChatParams);
-    const choice = (response.choices as { message?: unknown; finish_reason?: string }[])[0];
+    const choice = (response.choices as NonNullable<Parameters<typeof cutShort>[0]>[])[0];
+    const problem = cutShort(choice);
     return {
-      message: choice?.message, finish_reason: choice?.finish_reason, charged_usd: receipt.pricing.charged_usdc, tokens: receipt.tokens,
+      message: choice?.message, finish_reason: choice?.finish_reason, ...(problem ? { answer_problem: problem } : {}), charged_usd: receipt.pricing.charged_usdc, tokens: receipt.tokens,
       receipt_id: receipt.receipt_id, receipt_valid: receiptCheck.valid, ...(receiptCheck.valid ? {} : { receipt_problem: receiptCheck.reason }), tx: receipt.tx_hash && explorerTx(receipt.tx_hash),
     };
   }));

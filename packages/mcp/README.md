@@ -31,7 +31,7 @@ Use a wallet made for this agent, holding only what it may spend.
 | `MAX_USD_PER_DAY` | `5` | Rolling 24 hours, kept in `~/.inkvellum/ledger.json` |
 | Loop-breaker | always on | Refuses the 9th identical model and prompt within 10 minutes |
 
-A call paid from the wallet costs its quote, which is priced from `max_tokens`, so keep that close to what you need. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet and balance spent. New borrowing must also fit beside whatever was already borrowed or spent that day.
+A call paid from the wallet costs its quote, which is priced from `max_tokens`. That covers the model's thinking as well as its answer, so if it is too low you can pay and get no answer. Allow 1,000 or more, or set `reasoning_effort` to `low` for simple questions. The gateway also sets a minimum, $0.002 by default. A call paid from prepaid credit costs only the tokens it used, with no minimum. The daily limit applies separately to money leaving the wallet and balance spent. New borrowing must also fit beside whatever was already borrowed or spent that day.
 
 ## Borrowing
 
@@ -62,6 +62,6 @@ import { clientFromEnv } from "@vellum-ink/mcp";
 const { response, receipt, receiptCheck } = await clientFromEnv().chat({
   model: "deepseek-v4.1-flash",
   messages: [{ role: "user", content: "Hello" }],
-  max_tokens: 200,
+  max_tokens: 1000, // covers thinking too
 });
 ```

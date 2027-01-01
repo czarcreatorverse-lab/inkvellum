@@ -343,9 +343,16 @@ it("serves its tools over MCP", async () => {
   const text = async (name: string, args: object = {}) => ((await client.callTool({ name, arguments: { ...args } })).content as { text: string }[])[0]!.text;
   expect(JSON.parse(await text("list_models")).length).toBeGreaterThan(5);
   expect(JSON.parse(await text("chat_completion", ask()))).toMatchObject({ message: { content: "hi" }, receipt_valid: true });
+  expect(JSON.parse(await text("chat_completion", ask()))).not.toHaveProperty("answer_problem");
+  const stopped = (message: object) => async () => Response.json({ choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "length" }], usage: { prompt_tokens: 9, completion_tokens: 50 } });
+  t.upstream.mockImplementation(stopped({ content: null, reasoning: "Let me think" }));
+  expect(JSON.parse(await text("chat_completion", { ...ask("empty"), reasoning_effort: "low" }))).toMatchObject({ answer_problem: expect.stringMatching(/no answer.*Raise max_tokens/) });
+  expect(JSON.parse(t.upstream.mock.lastCall![1]!.body as string)).toMatchObject({ reasoning_effort: "low", max_tokens: 50 });
+  t.upstream.mockImplementation(stopped({ content: "Ink is a" }));
+  expect(JSON.parse(await text("chat_completion", ask("cut")))).toMatchObject({ answer_problem: expect.stringMatching(/cut off/) });
   expect(JSON.parse(await text("check_spend_limits"))).toHaveProperty("remaining_usd");
   expect(await text("borrow_for_inference", { amount_usd: "5", term_days: 7 })).toMatch(/TYDRO_DELEGATOR_ADDRESS/);
-  expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ inkvellum_pool: expect.stringMatching(/Not live yet/), score: 1 });
+  expect(JSON.parse(await text("check_credit_line"))).toMatchObject({ inkvellum_pool: expect.stringMatching(/Not live yet/), score: 4 });
   await client.close();
 });
 

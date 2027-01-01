@@ -70,7 +70,7 @@ export default function Integrations() {
             <p>Keep your existing OpenAI code and swap the transport. The wrapper answers the 402, signs, and retries.</p>
             <Code label="Install">npm install openai @x402/core @x402/evm @x402/fetch viem</Code>
             <Code label="TypeScript">{OPENAI}</Code>
-            <p>The payer needs USDC on Ink and no ETH. The price is the quote for your <code className="font-mono text-sm">max_tokens</code>, so set it close to what you need. Very small calls cost the gateway’s minimum, shown with the prices on the home page.</p>
+            <p>The payer needs USDC on Ink and no ETH. The price is the quote for your <code className="font-mono text-sm">max_tokens</code>, which covers the model’s thinking as well as its answer. Very small calls cost the gateway’s minimum, shown with the prices on the home page.</p>
           </Section>
 
           <Section id="mcp">

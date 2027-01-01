@@ -62,7 +62,7 @@ A prepaid balance is used first, if the caller signs for it. Otherwise:
 
 Things to know:
 
-- **The quote is the price.** An EIP-3009 signature is for a fixed amount, so the whole quote settles even if the answer is short. Receipts show both `metered_usdc` and `charged_usdc`. Keep `max_tokens` close to what you need.
+- **The quote is the price.** An EIP-3009 signature is for a fixed amount, so the whole quote settles even if the answer is short. Receipts show both `metered_usdc` and `charged_usdc`. `max_tokens` covers the model's thinking as well as its answer, so setting it too low can leave a paid call with no answer. `reasoning_effort` controls how much it thinks.
 - **Tiny calls can cost more to settle than they earn.** Each settlement is its own transaction, about 103,000 gas. With `SETTLER_PRIVATE_KEY` you pay that gas, so check it against your typical call price.
 - **Streams settle at the end.** The text is already delivered by then, so a wallet that fails to pay for one is limited to non-streaming calls for 24 hours.
 - **Only text input** is accepted, and unknown request fields are dropped, because either could cost more than was quoted.
