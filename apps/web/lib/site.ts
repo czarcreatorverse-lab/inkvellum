@@ -29,6 +29,9 @@ export const VAULTS: Record<string, Address | undefined> = {
 
 export const REPO_URL = "https://github.com/czarcreatorverse-lab/inkvellum";
 export const NPM_URL = "https://www.npmjs.com/package/@vellum-ink/mcp";
+export const X_URL = "https://x.com/usevellumink";
+/** INKgentic's own page for its Directory contract. A separate project, not ours. */
+export const DIRECTORY_URL = "https://inkgentic.trade/directory";
 
 export const money = (n: number, digits = 2) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Per-1M prices: cents when whole, more digits when needed. */
