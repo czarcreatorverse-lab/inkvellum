@@ -30,6 +30,8 @@ export interface ModelSpec {
   openrouterId?: string;
   /** Long prompts are cached without being asked, and writing them costs more than plain input. `pricing` includes that. */
   cachesByItself?: boolean;
+  /** Never priced below this. For models whose listed price is one cheap provider's, too low for the others to serve a call. */
+  minPricing?: Rates;
   direct?: { provider: DirectProvider; model: string };
 }
 
@@ -62,7 +64,7 @@ export const MODELS: readonly ModelSpec[] = [
   },
   {
     id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", tier: "fast",
-    contextLength: 1_048_576, maxOutputTokens: 128_000, pricing: { input: 0.3, output: 8 },
+    contextLength: 1_048_576, maxOutputTokens: 128_000, pricing: { input: 2, output: 10 }, minPricing: { input: 2, output: 10 },
     openrouterId: "moonshotai/kimi-k3.1-pro",
   },
   {
