@@ -8,7 +8,7 @@ import { Stat } from "./ui";
 const POLL_MS = 60_000;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 /** In UTC, so the server and every reader see the same time. */
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 /** Payments under a cent still show as what they are. */
 const spent = (e: RewardEntry) => (BigInt(e.totalRaw) < 10_000n ? `$${e.totalUsd}` : `$${e.totalUsdDisplay.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`);
 

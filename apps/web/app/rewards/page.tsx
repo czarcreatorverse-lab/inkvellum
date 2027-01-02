@@ -28,7 +28,7 @@ export default function Rewards() {
       <PageHead title="Inference Rewards" motif="rewards">
         <p>A ${pool} USDC rewards pool for the wallets that spend the most on AI calls through inkVellum.</p>
         <p className="mt-5"><span className="tag">{started ? "Live now" : "Starts soon"}</span></p>
-        <p className="mt-3 text-base">{started ? "Counting since" : "Spending counts from"} <time dateTime="2027-01-02T18:00:00Z" className="font-semibold text-ink">Saturday, January 2, 2027 at 7:00 PM WAT (18:00 UTC)</time>.</p>
+        <p className="mt-3 text-base">{started ? "Counting since" : "Spending counts from"} <time dateTime="2027-01-02T18:00:00Z" className="font-semibold text-ink">Saturday, January 2, 2027 at 18:00 UTC</time>.</p>
       </PageHead>
 
       <section aria-labelledby="pool" className="mt-3">
