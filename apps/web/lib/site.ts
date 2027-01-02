@@ -40,6 +40,7 @@ export const rate = (n: number) => n.toLocaleString("en-US", { style: "currency"
 /** The site's pages, as listed in the top bar, the phone menu and the footer. */
 export const PRODUCT_LINKS = [["/#pricing", "Pricing"], ["/yield", "Yield Calculator"], ["/credit", "Credit Lines"], ["/verify", "Verify Receipt"], ["/integrations", "Integrations"]] as const;
 export const SITE_LINKS = [
+  ["/rewards", "Rewards"],
   // ["/directory", "Directory"], // Uncomment once app/directory exists. Until then it would be a 404.
   ["/ecosystem", "Ecosystem"],
   ["/docs", "Docs"],
