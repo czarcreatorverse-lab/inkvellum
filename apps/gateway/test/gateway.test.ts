@@ -3,7 +3,7 @@ import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/
 import type { PaymentRequired } from "@x402/core/types";
 import { privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { toPricing } from "../src/catalog";
+import { Catalog, toPricing } from "../src/catalog";
 import { createPool } from "../src/store";
 import { maxPrice } from "../src/upstream";
 import { answer, chat, land, PAY_TO, payer, setup, sign, sse, TX, VLM } from "./helpers";
@@ -398,6 +398,18 @@ describe("discovery and pricing", () => {
   it("reads provider overrides at their highest rate", () => {
     expect(toPricing({ prompt: 1.5e-7, completion: 6e-7, overrides: [{ prompt: 3e-7, completion: 1.2e-6 }, { min_prompt_tokens: 100, prompt: 5e-7, completion: 2e-6 }] }))
       .toEqual({ input: 0.3, output: 1.2, longContext: { minPromptTokens: 100, input: 0.5, output: 2 } });
+  });
+  it("never prices a model below its minimum, and follows the feed above it", async () => {
+    const feed = vi.fn<typeof fetch>();
+    const catalog = new Catalog(t.env, feed);
+    const kimi = () => catalog.find("kimi-k3.1-pro")!.pricing;
+    const listed = (prompt: string, completion: string) => feed.mockResolvedValueOnce(Response.json({ data: [{ id: "moonshotai/kimi-k3.1-pro", pricing: { prompt, completion } }] }));
+    listed("0.0000003", "0.000008");
+    await catalog.refresh();
+    expect(kimi()).toEqual({ input: 2, output: 10 });
+    listed("0.000003", "0.000012");
+    await catalog.refresh();
+    expect(kimi()).toEqual({ input: 3, output: 12 });
   });
   it("adds the cache-write surcharge only for models that cache by themselves", () => {
     const remote = { prompt: 2e-6, completion: 1e-5, input_cache_write: 2.5e-6, overrides: [{ min_prompt_tokens: 100, prompt: 4e-6, completion: 1.5e-5, input_cache_write: 5e-6 }] };

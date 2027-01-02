@@ -65,7 +65,7 @@ Things to know:
 - **The quote is the price.** An EIP-3009 signature is for a fixed amount, so the whole quote settles even if the answer is short. Receipts show both `metered_usdc` and `charged_usdc`. `max_tokens` covers the model's thinking as well as its answer, so setting it too low can leave a paid call with no answer. `reasoning_effort` controls how much it thinks.
 - **Tiny calls can cost more to settle than they earn.** Each settlement is its own transaction, about 103,000 gas. With `SETTLER_PRIVATE_KEY` you pay that gas, so check it against your typical call price.
 - **Streams settle before the first word.** Text that is already delivered cannot be taken back. If the provider then breaks off, the whole amount is added to the payer's prepaid balance.
-- **OpenRouter gets a price limit** on every call: what the caller is charged, spread included. If only dearer providers are free, the call fails uncharged.
+- **OpenRouter gets a price limit** on every call: what the caller is charged, spread included. If only dearer providers are free, the call fails uncharged. A model whose listed price is one cheap provider's can have a `minPricing` in `packages/config/src/models.ts`, as Kimi K3.1 Pro does, so that more providers fit.
 - **Only text input** is accepted, and unknown request fields are dropped, because either could cost more than was quoted.
 
 ## Prepaid credits

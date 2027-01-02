@@ -83,7 +83,9 @@ export class Catalog {
       const p = model.openrouterId ? remote.get(model.openrouterId) : undefined;
       if (!p || p.prompt + p.completion === 0) continue; // a zero price is far likelier a feed glitch than a gift
       this.previous.set(model.id, model.pricing);
-      model.pricing = toPricing(p, model.cachesByItself);
+      const pricing = toPricing(p, model.cachesByItself);
+      const min = model.minPricing;
+      model.pricing = min ? { ...pricing, input: Math.max(pricing.input, min.input), output: Math.max(pricing.output, min.output) } : pricing;
     }
     this.updatedAt = Date.now();
   }

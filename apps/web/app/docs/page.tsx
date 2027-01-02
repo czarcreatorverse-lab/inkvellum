@@ -69,7 +69,7 @@ export default function Docs() {
           </Section>
 
           <Section id="prices">
-            <P>You pay the provider’s token price plus {spread}. Current prices for every model are in the <Link href="/#pricing" className="link">price table</Link> and at <C>/v1/models</C>.</P>
+            <P>You pay the provider’s token price plus {spread}. Kimi K3.1 Pro has a minimum token price, so that enough providers can serve it. Current prices for every model are in the <Link href="/#pricing" className="link">price table</Link> and at <C>/v1/models</C>.</P>
             <List items={[
               <>The quote is the price. It is worked out from your prompt and <C>max_tokens</C>, and the whole amount settles even if the answer is shorter.</>,
               <><C>max_tokens</C> covers the model’s thinking as well as its answer. If it is too low, the model can use it all on thinking, and you pay for a call with no answer. If you leave it out, the limit is 1,024.</>,
