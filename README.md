@@ -57,14 +57,15 @@ A prepaid balance is used first, if the caller signs for it. Otherwise:
 1. Without a payment, the gateway answers `402` with the most the call can cost, and at least `MIN_CHARGE_USD` ($0.002) so that the network fee is covered.
 2. The client signs that amount (EIP-3009) and retries.
 3. The gateway locks the signature against reuse and verifies it, and only then calls a provider, failing over if needed.
-4. It settles only after the provider succeeds. Any failure releases the payment uncharged.
+4. It settles only after the provider succeeds, or for a stream, once the provider starts answering. Any failure before that releases the payment uncharged.
 5. The receipt records exact tokens, cost, spread, amount charged and transaction hash.
 
 Things to know:
 
 - **The quote is the price.** An EIP-3009 signature is for a fixed amount, so the whole quote settles even if the answer is short. Receipts show both `metered_usdc` and `charged_usdc`. `max_tokens` covers the model's thinking as well as its answer, so setting it too low can leave a paid call with no answer. `reasoning_effort` controls how much it thinks.
 - **Tiny calls can cost more to settle than they earn.** Each settlement is its own transaction, about 103,000 gas. With `SETTLER_PRIVATE_KEY` you pay that gas, so check it against your typical call price.
-- **Streams settle at the end.** The text is already delivered by then, so a wallet that fails to pay for one is limited to non-streaming calls for 24 hours.
+- **Streams settle before the first word.** Text that is already delivered cannot be taken back. If the provider then breaks off, the whole amount is added to the payer's prepaid balance.
+- **OpenRouter gets a price limit** on every call: what the caller is charged, spread included. If only dearer providers are free, the call fails uncharged.
 - **Only text input** is accepted, and unknown request fields are dropped, because either could cost more than was quoted.
 
 ## Prepaid credits

@@ -11,15 +11,18 @@ const message = z.discriminatedUnion("role", [
   z.object({ role: z.literal("system"), content, name: label.optional() }),
   z.object({ role: z.literal("developer"), content, name: label.optional() }),
   z.object({ role: z.literal("user"), content, name: label.optional() }),
-  z.object({ role: z.literal("assistant"), content: content.nullish(), name: label.optional(), tool_calls: z.array(toolCall).optional() }),
+  z.object({ role: z.literal("assistant"), content: content.nullish(), name: label.optional(), tool_calls: z.array(toolCall).nullish().transform((v) => v ?? undefined) }),
   z.object({ role: z.literal("tool"), content, tool_call_id: label }),
 ]);
+
+/** Clients often send null for a setting they leave out, so it means the same here. */
+const withoutNulls = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)) : v);
 
 /**
  * An allowlist: anything else is dropped rather than forwarded, because some
  * provider extensions (web search, plugins, model lists) cost money the quote cannot see.
  */
-export const chatRequest = z.object({
+export const chatRequest = z.preprocess(withoutNulls, z.object({
   model: z.string(),
   messages: z.array(message).min(1),
   max_tokens: z.number().int().positive().optional(),
@@ -41,7 +44,7 @@ export const chatRequest = z.object({
   parallel_tool_calls: z.boolean().optional(),
   response_format: z.record(z.string(), z.unknown()).optional(),
   reasoning_effort: label.optional(),
-});
+}));
 export type ChatRequest = z.output<typeof chatRequest>;
 
 const DEFAULT_MAX_TOKENS = 1_024;

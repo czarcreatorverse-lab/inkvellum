@@ -5,6 +5,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toPricing } from "../src/catalog";
 import { createPool } from "../src/store";
+import { maxPrice } from "../src/upstream";
 import { answer, chat, land, PAY_TO, payer, setup, sign, sse, TX, VLM } from "./helpers";
 
 vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -65,6 +66,9 @@ describe("quotes", () => {
     expect(await tokens({ role: "tool", content: "hi", tool_call_id: "n1".repeat(100) })).toBeGreaterThan(base + 100);
     for (const extra of [{ messages: [{ role: "user", content: "hi", name: "n".repeat(257) }] }, { stop: "n".repeat(257) }, { reasoning_effort: "n".repeat(257) }]) expect((await t.post({ ...chat, ...extra })).status).toBe(400);
   });
+  it("does not quote a model that cannot answer", async () => {
+    expect((await t.post({ ...chat, model: "inkvellum-private" })).status).toBe(503);
+  });
   it("rejects bad requests before quoting", async () => {
     expect((await t.post("{")).status).toBe(400);
     expect((await t.post({ ...chat, model: "nope" })).status).toBe(404);
@@ -99,6 +103,25 @@ describe("paid calls", () => {
   it("does not forward unknown fields that could cost extra", async () => {
     await paid({ ...chat, plugins: [{ id: "web" }] });
     expect(JSON.parse(t.upstream.mock.calls[0]![1]!.body as string)).not.toHaveProperty("plugins");
+  });
+  it("limits what OpenRouter may spend to what the caller pays, and leaves direct providers alone", async () => {
+    t = await setup({ OPENROUTER_API_KEY: "k1", OPENAI_API_KEY: "o1" });
+    t.upstream.mockImplementationOnce(async () => new Response("{}", { status: 404 }));
+    await paid({ ...chat, model: "gpt-6.2-sol", provider: { max_price: { prompt: 99 } } });
+    const [router, direct] = t.upstream.mock.calls.map((c) => JSON.parse(c[1]!.body as string));
+    expect(router.provider).toEqual({ max_price: { prompt: 2.7, completion: 10.8 } });
+    expect(direct).not.toHaveProperty("provider");
+    expect(maxPrice({ input: 0.13, output: 0.59 }, 0)).toEqual({ prompt: 0.13, completion: 0.59 });
+  });
+  it("treats null as left out", async () => {
+    const nulls = Object.fromEntries(["max_completion_tokens", "tools", "tool_choice", "parallel_tool_calls", "response_format", "reasoning_effort", "n", "stream", "temperature"].map((k) => [k, null]));
+    const messages = [...chat.messages, { role: "assistant", content: "x", tool_calls: null }, { role: "user", content: "y" }];
+    expect((await paid({ ...chat, ...nulls, messages })).status).toBe(200);
+    const sent = JSON.parse(t.upstream.mock.calls[0]![1]!.body as string);
+    expect(Object.values(sent)).not.toContain(null);
+    expect(sent.messages[1]).toEqual({ role: "assistant", content: "x" });
+    expect((await t.post({ ...chat, max_tokens: null })).status).toBe(402);
+    expect((await t.post({ ...chat, messages: null })).status).toBe(400);
   });
   it("marks usage as estimated when the provider omits it", async () => {
     t.upstream.mockImplementation(async () => answer("hello there", null));
@@ -251,9 +274,25 @@ describe("streaming", () => {
     expect(text).not.toContain('"usage"'); // the caller did not ask for it
     expect(text.trimEnd().endsWith("data: [DONE]")).toBe(true);
   });
-  it.each([["a provider error", [delta("he"), { error: { message: "boom" } }]], ["a truncated stream", [delta("he")]]])("does not charge for %s", async (_n, events) => {
+  it.each([["a provider error", [delta("he"), { error: { message: "boom" } }]], ["a truncated stream", [delta("he")]]])("returns the money as prepaid balance after %s", async (_n, events) => {
     t.upstream.mockImplementation(async () => sse(...events));
-    expect(await (await paid(body)).text()).toContain("You were not charged");
+    const header = { "payment-signature": await sign(await quoteFor(body)) };
+    const text = await (await t.post(body, header)).text();
+    expect(text).toContain("$0.002000 you paid was added to your prepaid balance");
+    expect(text).not.toContain("x-inference-receipt");
+    expect(await t.store.creditBalance(payer.address)).toBe(2_000n);
+    expect((await t.post(body, header)).status).toBe(409); // refunded once, and the payment is spent
+    expect(await t.store.creditBalance(payer.address)).toBe(2_000n);
+  });
+  it("says so when the money could not be returned", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(t.store, "deposit").mockRejectedValue(new Error("db down"));
+    t.upstream.mockImplementation(async () => sse(delta("he")));
+    expect(await (await paid(body)).text()).toContain(`(${TX}) could not be returned`);
+  });
+  it("does not charge when no provider starts answering", async () => {
+    t.upstream.mockImplementation(async () => sse({ error: { message: "overloaded" } }));
+    expect((await paid(body)).status).toBe(502);
     expect(t.facilitator.settle).not.toHaveBeenCalled();
   });
   it("fails over when the first event is an error", async () => {
@@ -265,46 +304,44 @@ describe("streaming", () => {
     await (await paid(body)).body!.cancel();
     await vi.waitFor(() => expect(t.facilitator.settle).toHaveBeenCalledTimes(1));
   });
-  it("pauses streaming for a wallet that did not pay", async () => {
-    t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
-    t.facilitator.settle.mockImplementationOnce(async () => {
-      t.facilitator.verify.mockResolvedValueOnce({ isValid: false, invalidReason: "insufficient_funds" }); // they moved the money
-      return { success: false, transaction: "", network: "eip155:57073" };
-    });
-    await (await paid(body)).text();
+  it("sends nothing, and hangs up on the provider, when the money cannot be collected", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("SECRET", "stop"), usage));
+    t.facilitator.settle.mockResolvedValue({ success: false, transaction: "", network: "eip155:57073" });
+    t.balances.stable = 1n; // they moved the money
+    for (let i = 0; i < 3; i++) {
+      const res = await paid(body);
+      expect(res.status).toBe(402);
+      expect(await res.text()).not.toContain("SECRET");
+      expect((t.upstream.mock.calls[i]![1]!.signal as AbortSignal).aborted).toBe(true);
+    }
     expect((await paid(body)).status).toBe(403);
-    t.upstream.mockImplementation(async () => answer());
-    expect((await paid(chat)).status).toBe(200);
   });
-  it.each(["good", "unreadable"])("pauses streaming for a minute, and blames nobody, when it cannot collect a payment that is %s", async (state) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
-      t.facilitator.settle.mockRejectedValue(new Error("settler has no ETH"));
-      const streams = await Promise.all([paid(body), paid(body), paid(body)]);
-      if (state === "unreadable") t.facilitator.verify.mockRejectedValue(new Error("RPC down"));
-      expect(await Promise.all(streams.map(async (r) => (await r.text()).includes("could not be settled")))).toEqual([true, true, true]);
-      t.facilitator.verify.mockResolvedValue({ isValid: true });
-      const calls = t.upstream.mock.calls.length;
-      expect((await paid(body)).status).toBe(503);
-      expect(t.upstream.mock.calls.length).toBe(calls); // no more free answers
-      vi.setSystemTime(Date.now() + 61_000);
-      t.facilitator.settle.mockResolvedValue({ success: true, transaction: TX, network: "eip155:57073" });
-      expect(await (await paid(body)).text()).toContain("x-inference-receipt");
-    } finally { vi.useRealTimers(); }
-  });
-  it("gives the receipt when the payment lands late", async () => {
+  it("collects before the first word is sent", async () => {
+    let collected!: () => void;
+    t.facilitator.settle.mockImplementation(() => new Promise((r) => (collected = () => r({ success: true, transaction: TX, network: "eip155:57073" }))));
     t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
-    const header = await sign((await (await t.post(body)).json()) as never);
+    let answered = false;
+    const res = paid(body).then((r) => ((answered = true), r));
+    await vi.waitFor(() => expect(t.facilitator.settle).toHaveBeenCalled());
+    expect(answered).toBe(false);
+    collected();
+    expect(await (await res).text()).toContain("hey");
+  });
+  it("answers a payment that landed late when it is sent again", async () => {
+    t.upstream.mockImplementation(async () => sse(delta("hey", "stop"), usage));
+    const header = await sign(await quoteFor(body));
     t.facilitator.settle.mockRejectedValueOnce(new Error("timed out"));
-    t.client.getLogs.mockImplementationOnce(async () => { land(t, header); return []; }); // mined just after settle() looked
-    t.facilitator.verify.mockResolvedValueOnce({ isValid: true }).mockResolvedValueOnce({ isValid: false, invalidReason: "nonce used" });
+    expect((await t.post(body, { "PAYMENT-SIGNATURE": header })).status).toBe(402);
+    land(t, header);
+    t.facilitator.verify.mockResolvedValue({ isValid: false, invalidReason: "nonce used" });
     expect(await (await t.post(body, { "PAYMENT-SIGNATURE": header })).text()).toContain("x-inference-receipt");
+    expect(t.facilitator.settle).toHaveBeenCalledTimes(1);
   });
   it("does not charge when the provider reports a failure on a choice", async () => {
     const failed = { index: 0, finish_reason: "error", error: { code: 502, message: "Provider disconnected" } };
     t.upstream.mockImplementation(async () => sse(delta("he"), { choices: [{ ...failed, delta: { content: "" } }] }, usage, "[DONE]"));
-    expect(await (await paid(body)).text()).toContain("You were not charged");
+    expect(await (await paid(body)).text()).toContain("added to your prepaid balance");
+    t.facilitator.settle.mockClear();
     t.upstream.mockImplementation(async () => Response.json({ choices: [{ ...failed, message: { role: "assistant", content: "" } }], usage: usage.usage }));
     expect((await paid(chat)).status).toBe(502);
     t.upstream.mockImplementation(async () => Response.json({ choices: [{ index: 0, finish_reason: "error", message: { role: "assistant", content: "" } }] }));
@@ -361,6 +398,11 @@ describe("discovery and pricing", () => {
   it("reads provider overrides at their highest rate", () => {
     expect(toPricing({ prompt: 1.5e-7, completion: 6e-7, overrides: [{ prompt: 3e-7, completion: 1.2e-6 }, { min_prompt_tokens: 100, prompt: 5e-7, completion: 2e-6 }] }))
       .toEqual({ input: 0.3, output: 1.2, longContext: { minPromptTokens: 100, input: 0.5, output: 2 } });
+  });
+  it("adds the cache-write surcharge only for models that cache by themselves", () => {
+    const remote = { prompt: 2e-6, completion: 1e-5, input_cache_write: 2.5e-6, overrides: [{ min_prompt_tokens: 100, prompt: 4e-6, completion: 1.5e-5, input_cache_write: 5e-6 }] };
+    expect(toPricing(remote, true)).toEqual({ input: 2.5, output: 10, longContext: { minPromptTokens: 100, input: 5, output: 15 } });
+    expect(toPricing(remote)).toEqual({ input: 2, output: 10, longContext: { minPromptTokens: 100, input: 4, output: 15 } });
   });
   it("refuses payments when unconfigured, and will not start that way in production", async () => {
     t = await setup({ PAY_TO_ADDRESS: "" });

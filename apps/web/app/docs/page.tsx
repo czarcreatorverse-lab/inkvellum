@@ -89,7 +89,7 @@ export default function Docs() {
               "Fields the gateway does not know are ignored, because some provider add-ons cost money the quote cannot include.",
               "A request can be up to 4 MB, and the prompt plus max_tokens must fit the model’s context.",
             ]} />
-            <P>A stream settles when it ends, after you have received the text. A wallet that fails to pay for one can only make non-streaming calls for the next 24 hours.</P>
+            <P>A stream settles when the model starts answering, before you receive any text. If the model then breaks off, the full amount goes to your prepaid balance.</P>
           </Section>
 
           <Section id="receipts">
@@ -175,13 +175,13 @@ export default function Docs() {
             <Terms rows={[
               ["400", "The request is not valid, or is too long for the model."],
               ["402", "Payment is needed, or the one sent was not accepted. Sign the new quote and try again."],
-              ["403", "Streaming is paused for a day after a call this wallet did not pay for: send stream: false. After three, all its calls are paused."],
+              ["403", "Three of this wallet’s payments failed in the last day because the money was no longer there. Try again tomorrow."],
               ["404", "There is no such model, receipt or page."],
               ["409", "This payment was already used. Sign a new one."],
               ["413", "The request is over 4 MB."],
               ["500, 502, 503", "The gateway or every provider failed. Try again shortly."],
             ]} />
-            <P>If a call fails before the model answers, the payment is released and you are not charged.</P>
+            <P>If a call fails before the model answers, the payment is released and you are not charged. If a stream breaks off partway, you get the amount back as prepaid balance.</P>
           </Section>
 
           <Section id="status">
